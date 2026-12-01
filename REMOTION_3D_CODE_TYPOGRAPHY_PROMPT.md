@@ -105,7 +105,25 @@ Verification & Render steps:
 
 ---
 
-# 6. FILL IN YOUR SONG DATA BELOW
+# 6. PORTABLE SOURCE ARCHIVE (`.zip`) FOR CROSS-AI / NEW-SESSION RE-RENDER
+Because Remotion renders are 100% deterministic from code, ALWAYS package a clean portable `.zip` of the project source so the user can move to another AI agent, CLI, or chat session and re-render or tweak the exact same video:
+1. Create `[PROJECT_SLUG]-remotion-src.zip` containing `package.json`, `package-lock.json` (if present), `tsconfig.json`, `remotion.config.ts`, `src/`, `public/audio_clip.mp3`, and a short `README.md` with exact re-render commands:
+   ```bash
+   zip -r [PROJECT_SLUG]-remotion-src.zip package.json tsconfig.json remotion.config.ts src public/audio_clip.mp3 README.md -x "node_modules/*" "build/*" "out/*" ".tmp/*"
+   ```
+2. Include these exact deterministic re-render commands in `README.md`:
+   ```bash
+   npm install
+   npx tsc --noEmit
+   mkdir -p .tmp out
+   npx remotion bundle src/index.ts --out-dir build
+   TMPDIR=./.tmp npx remotion render build [CompId] out/final.mp4 --codec=h264 --pixel-format=yuv420p --crf=18 --audio-codec=aac --audio-bitrate=256k --gl=angle --concurrency=2
+   ```
+3. Deliver BOTH the rendered `.mp4` and the portable `.zip` (or upload both if an upload endpoint is provided).
+
+---
+
+# 7. FILL IN YOUR SONG DATA BELOW
 - **Song Title:** [SONG_TITLE]
 - **Artist:** [ARTIST]
 - **Audio Source:** [AUDIO_URL_OR_PATH]
