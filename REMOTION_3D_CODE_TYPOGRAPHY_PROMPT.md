@@ -1,4 +1,4 @@
-# 3D Macro Kinetic Code-Typography Lyric Video — Master Prompt v2 (battle-tested)
+# 3D Macro Kinetic Code-Typography Lyric Video — Master Prompt v3 (battle-tested)
 
 Paste this into any AI coding agent / CLI (Claude Code, Codex, Antigravity, Cursor, Gemini CLI). Fill in the `[PLACEHOLDERS]` in **Section 11** first.
 
@@ -43,8 +43,8 @@ The viewer must think **"this is real code"**, not "lyrics in a monospace font".
 - Use idiomatic TS structure so it reads like the song's story:
   - wrapper `export function [camelCaseTitle]() {` (pre-typed, visible from frame 0)
   - method chaining, optional chaining (`I?.call()`), arrow callbacks (`() => {`), a labeled block (`Oh: what.if(...)`), `&&`, auto-closing `});` / `}`, `return ...;`, final `}`.
-- Closing lines (`});`, `})`) are typed inside long vocal holds / breaths, not squeezed between fast words.
-- Keep every code line `<= ~38` columns (incl. indent `2/4/6` spaces) so macro zoom stays readable and the right-side pills fit.
+- Closing lines (`});`, `}`) are typed inside long vocal holds / breaths, not squeezed between fast words.
+- Keep every code line `<= ~38` columns (incl. indent `2/4/6` spaces) so macro zoom stays readable and the right-side pills + `// ...` ghost text fit without clipping. Split long lyric lines across 2 indented code lines (e.g. `.at(...)` on the next line) when needed.
 
 ### Syntax colors (OLED Neon Dark)
 - `purple` `#C084FC` (keywords, pronoun words) | `orange` `#FB923C` (key nouns/verbs) | `cyan` `#38BDF8` (default words) | `mint` `#34D399` (strings, `{}`) | `gold` `#FACC15` (parens, fn name) | `red` `#F43F5E` (emotional words + `I` before emotional verbs) | `pink` `#EC4899` (`;`, `=>`, `&&`) | `white` `#F8FAFC` | `muted` `#64748B` | `amber` `#F59E0B` | joiner dot `#94A3B8`.
@@ -69,16 +69,16 @@ Per-word flags map `"line:word"` -> `{ squig, hl, pill }` and an emotional color
   Characters are spread evenly over that duration; syntax between words is typed in the gap between words (leading syntax like `return ` is typed just before its first word).
 - **Monotonic stamping:** every typed char gets a time `>= previous + 0.0005s` so on-screen order always equals time order.
 - Pre-typed rows (the function wrapper) must not create caret cells.
-- **Smooth intro landing:** the caret idles (blinking) at the first lyric row/indent from frame 0; the opening zoom-in finishes `~100ms` before the first word, exactly on that spot, so nothing snaps.
+- **Wide establishing intro -> smooth zoom-in:** the caret idles (visibly blinking) at the first lyric row/indent from frame 0; the camera starts wide (`scale = 0.88`, centered on the IDE window) for `~0.14s` so the viewer sees the full IDE frame, then swoops smoothly (`smootherstep`) to macro (`scale = 2.45`) right onto that blinking caret before the first word starts.
 - **Auto-closing quote preview:** when an opening `"` is typed, show a dim (`opacity: 0.32`) closing `"` directly ahead of the caret until the real closing quote is typed.
 - **Typing neon flash:** each newly typed character briefly flashes (`0..200ms`) with a bright white-core + self-colored neon bloom (`textShadow: 0 0 10px rgba(255,255,255,0.75), 0 0 18px ${c}, 0 0 34px ${c}CC` and subtle `scale(1.08 -> 1.0)`), then settles into normal dual-layer halation.
 
 ### Caret rules
 - The caret must sit **exactly on the right edge of the last typed character** at all times while typing. Do NOT smooth/lerp the caret horizontally on the same row.
 - Glide (`~0.12s`) ONLY when the caret changes row.
-- Caret color = color of the last typed char (multi-color caret), red during emotional words.
-- Idle: solid for `350ms`, then soft sine fade-blink; snap back to 100% the moment typing resumes.
-- Caret + its glow must also appear in the mirror reflection.
+- **Bright white core + neon glow:** `width: 4px`, `backgroundColor: '#FFFFFF'`, `boxShadow: 0 0 8px #FFFFFFDD, 0 0 18px ${caretColor}, 0 0 34px ${caretColor}AA` (where `caretColor` = color of the last typed char, red during emotional words).
+- **Crisp idle blink (`kelap-kelip`):** when `!lastTypedCell || idleSec > 0.22`, blink at `~2 Hz` (`0.5 + 0.5 * cos(phase * 12.5)` shaped with smoothstep between `0.08` and `1.0`) so the caret clearly blinks on/off during the opening and pauses; snap back to `1.0` the moment typing resumes.
+- Caret + its bright white/neon glow must also appear in the mirror reflection.
 
 ---
 
@@ -87,39 +87,46 @@ Per-word flags map `"line:word"` -> `{ squig, hl, pill }` and an emotional color
 - **Red squiggle** (`<svg>` path, `stroke="#F43F5E"`) + translucent red symbol-highlight box on 3–4 climax words, appearing right after the word completes (squiggle draws left-to-right; box fades in, then decays to ~50%).
 - **Inline error/warning pills** at end of climax lines (`x = end of line + 2 cols`), using inline `<svg>` icons (circle-x = red error, triangle-! = amber warn) so headless Linux renders crisply without emoji font fallback. Messages `<= ~14` characters so they never crop.
 - **Dim inlay ghost text** `// ...` fading in after the final lyric line (placed cleanly after any pill on that line so they never overlap).
-- **Bottom terminal panel** hidden until the finale, then fades in: tabs `PROBLEMS | OUTPUT | DEBUG CONSOLE | TERMINAL` (`TERMINAL` active with red underline), staggered logs: `~[WATERMARK_HANDLE] $ ts-node [fileName].ts` / `[info] ...` / `[warn] ...` / `[err] Error: ...` / `Process exited with code 1`.
-- **Chrome:** active tab with `TS` badge + CSS circle unsaved dot, second dim tab, breadcrumbs `src > file.ts > fnName()`, 2-digit zero-padded gutter, green git-diff bar on typed rows, indent guides, status bar (`Ln`, `Col`, `Spaces: 2`, `UTF-8`, `TypeScript`).
+- **Bottom terminal panel** hidden until the finale, then fades in: tabs `PROBLEMS | OUTPUT | DEBUG CONSOLE | TERMINAL` (`TERMINAL` active with red underline), staggered logs: `~[WATERMARK_HANDLE] $ ts-node [TAB_NAME].ts` / `[info] ...` / `[warn] ...` / `[err] Error: ...` / `Process exited with code 1`.
+- **Chrome:** active tab with `TS` badge + CSS circle unsaved dot, second dim tab, breadcrumbs `src > [TAB_NAME].ts > [camelCaseTitle]()`, 2-digit zero-padded gutter, green git-diff bar on typed rows, indent guides, status bar (`Ln`, `Col`, `Spaces: 2`, `UTF-8`, `TypeScript`).
 
 ---
 
-## 6. 3D CAMERA RIG (deterministic, 2nd-order spring physics)
+## 6. 3D CAMERA RIG (butter-smooth v3: continuous target + 2nd-order spring)
 All motion must be deterministic and precomputed per frame in module scope (`CAMERA_FRAMES`). No CSS transitions/keyframes, `setTimeout`, or `requestAnimationFrame`.
 
-- **Layout constants:** `FONT=40`, `CW=24`, `LH=64`, `GUTTER=100`, `X0=128`, `Y0=148`, `PLANE_WIDTH=1380`, `EDITOR_HEIGHT ~1140`, `TERMINAL_HEIGHT=380`.
+- **Layout constants:** `FONT=40`, `CW=24`, `LH=64`, `GUTTER=100`, `X0=128`, `Y0=148`, `PLANE_WIDTH=1380`, `EDITOR_HEIGHT ~1180`, `TERMINAL_HEIGHT=380`.
 - **Viewport:** `perspective: 950px`, `transformStyle: 'preserve-3d'`.
-  Plane transform: `translate3d(ax*W, ay*H) rotateX rotateY rotateZ scale(s) translate3d(-camX, -camY)` pinning the caret at anchor `(60% W, 57% H)` in macro shots (`scale ~2.24`).
+  Plane transform: `translate3d(ax*W, ay*H) rotateX rotateY rotateZ scale(s) translate3d(-camX, -camY)` pinning the caret at anchor `(58% W, 55% H)` in macro shots (`MACRO_SCALE = 2.45`).
 
-### Smooth 2nd-order physics carriage return (CRITICAL — zero teleport)
-- Do NOT use a short `16-frame` exponential average (`0.72^k`), which snaps 90% of a carriage return in `~0.11s` and looks like a teleport.
-- Instead, integrate a **2nd-order critically-damped physics spring** sequentially across `frame = 0 .. TOTAL_FRAMES` (2 substeps per frame for stability):
-  - `stiffX = 62` (`dampX = 2 * sqrt(62) * 1.02`), `stiffY = 85` (`dampY = 2 * sqrt(85)`), `stiffS = 68` (`dampS = 2 * sqrt(68)`).
-  - Velocity starts at `0` on line changes, sweeps smoothly from right to left, and settles softly onto the new indent.
-- **Carriage-return micro scale dip:** when `|targetX - camX| > 140px`, dip target scale slightly (`carriageDip = min(0.36, (panDist - 140) * 0.0008)`) so the camera breathes out as it sweeps left and refocuses on the new line.
+### Continuous sub-frame target + lookahead pre-glide (CRITICAL — zero teleport or whip)
+- Do NOT feed discrete integer character positions directly into the spring, and do NOT wait until the next line starts to move left.
+- Compute `getSmoothCaretTarget(frame)` over `ALL_CARET_CELLS`:
+  - **Same line:** smoothly interpolate X (`smoothstep`) between `prevCell` and `nextCell` over the gap between them.
+  - **Line transition:** start gliding (`smootherstep`) toward `nextCell` (new line's left indent) during the last `glideDur = min(0.36, max(0.16, gap * 0.78))` seconds before `nextCell.timeSec`. This produces a natural, flowing right-to-left sweep across lines.
+- Integrate a **2nd-order critically-damped physics spring** sequentially across `frame = 0 .. TOTAL_FRAMES` (2 substeps per frame for stability):
+  - `stiffX = timeSec < PRE_SEC ? 42 : 30` (`dampX = 2 * sqrt(stiffX) * 1.04`)
+  - `stiffY = 36` (`dampY = 2 * sqrt(36) * 1.03`)
+  - `stiffS = 32` (`dampS = 2 * sqrt(32) * 1.02`)
+- **Carriage-return micro scale dip:** when `|targetX - camX| > 120px` during normal typing, dip target scale gently (`carriageDip = min(0.28, (panDist - 120) * 0.00065)`) so the camera breathes out as it sweeps left and refocuses on the new line.
 
-### Active smooth sway, breaths, finale & motion blur
-- **Active smooth handheld sway:**
-  - `swayX = 13 * sin(f * 0.038) + 6 * sin(f * 0.071 + 1.1)`
-  - `swayY = 10 * sin(f * 0.044 + 0.5) + 4 * cos(f * 0.068)`
-  - `rotateX = 4.6 + 2.3 * sin(f * 0.031)`
-  - `rotateY = sin(f * 0.026) * 6.4`
-  - `rotateZ = baseZ + 1.8 * sin(f * 0.035) + 1.0 * cos(f * 0.056)`
-  - `breathing = 1 + 0.011 * sin(f * 0.044)`
-- **Zoom-out breaths (3–5):** place ONLY in real vocal gaps/holds `>= ~0.8s` derived from word timestamps. Smoothstep rise/plateau/fall, `scale -> ~1.17`, `rotateZ` alternating `+6.2deg / -6.8deg`, `camX ~590` to reveal gutter + indent guides.
-- **Finale:** after the final word + `}`, zoom out to `scale ~0.77`, `camX ~690` (`PLANE_WIDTH / 2`), `rotateZ: -7.5deg` so the entire `1380px` plane (gutter + all lines + pills + terminal + status bar) fits inside `1080x1920` without clipping. Fade to black over the final `0.75s`.
-- **Directional motion blur:** measure screen velocity `(vx, vy)` from `velX/velY` and zoom velocity `dlnS`; apply `<feGaussianBlur stdDeviation="bx by">` on the screen-space wrapper ONLY when `|v| > 11px/frame` or `|dlnS| > 0.004`, capped at `7.5px`. Normal typing stays blur-free.
+### Wide intro, active sway, velocity banking, breaths, finale & motion blur
+- **Wide opening -> macro zoom-in:** start at `camX = 620, camY = 540, curScale = 0.88`, `rotateX = 7.5deg`, `rotateZ = -4.2deg`. Hold `~0.14s`, then `smootherstep` to `initPt`, `MACRO_SCALE = 2.45`, `rotateX = 5.0deg`, `rotateZ = 4.5deg` by `PRE_SEC + 0.08s`.
+- **Active smooth handheld sway + 3D velocity banking:**
+  - `swayX = 11 * sin(f * 0.034) + 5 * sin(f * 0.063 + 1.1)`
+  - `swayY = 8 * sin(f * 0.04 + 0.5) + 4 * cos(f * 0.061)`
+  - `velBankY = clamp(velX * 0.007, -4.5, 4.5) * (1 - finaleFactor)`
+  - `velBankZ = clamp(-velX * 0.0025, -1.8, 1.8) * (1 - finaleFactor)`
+  - `rotateX = baseX + 2.0 * sin(f * 0.028)`
+  - `rotateY = sin(f * 0.023) * 5.6 + velBankY`
+  - `rotateZ = baseZ + velBankZ + 1.4 * sin(f * 0.032) + 0.8 * cos(f * 0.051)`
+  - `breathing = 1 + 0.012 * sin(f * 0.04)`
+- **Zoom-out breaths (3–4):** place ONLY in real vocal holds/gaps `>= ~0.65s` derived from word timestamps. `smootherstep` rise/plateau/fall, `targetScale -> ~1.42–1.45`, `rotateZ` alternating `+4.5deg / -4.8deg`, aiming directly toward the upcoming line's left indent during zoom-in (`t > 0.46`) so there is never a middle-pause snap.
+- **Finale:** after the final word + `}`, zoom out (`smootherstep` over `1.15s`) to `scale ~0.77`, `camX ~690`, `camY ~820`, `rotateZ: -7.2deg` so the entire `1380px` plane (gutter + all lines + pills + terminal + status bar) fits inside `1080x1920` without clipping. Fade smoothly to black over the final `0.85s` (`Easing.inOut(Easing.cubic)`).
+- **Subtle directional motion blur:** measure screen velocity `(vx, vy)` and `dlnS`; apply `<feGaussianBlur stdDeviation="bx by">` on the screen-space wrapper ONLY when `vMag > 14 || dlnS > 0.005`, capped at `3.2px` so code stays crisp.
 
 ### 5 signature effects (all required)
-1. **Glass mirror** of active line only (`scaleY(-1)`, `opacity: 0.24`, `blur(1.2px)`, mask gradient `0.85 -> 0` at `72%`), including chars, colors, and caret glow.
+1. **Glass mirror (MUST sit BELOW active line):** active line only, `top: topOffset + LINE_HEIGHT - 10`, `height: LINE_HEIGHT`, `transform: 'scaleY(-1)'`, `transformOrigin: 'center center'` (**NEVER** `'top center'`, which flips it upward over the active line!), `opacity: 0.36`, `filter: 'blur(0.9px)'`, `maskImage: 'linear-gradient(to top, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0) 82%)'`, including chars, colors, and white/neon caret glow.
 2. **Per-line depth of field** by distance from active row (`0 -> blur 0, op 1` | `1 -> blur 1.2px, op 0.72` | `>=2 -> blur 2.5–5.5px, op 0.56–0.40`), softened during zoom-outs (`* (1 - zoomOut * 0.82)`).
 3. **Self-colored neon halation:** `textShadow: 0 0 8px ${c}66, 0 0 18px ${c}33` per token + typing neon flash + layered caret bloom.
 4. **Authentic IDE chrome** (**Section 5**).
@@ -141,8 +148,9 @@ npx tsc --noEmit
 mkdir -p .tmp out
 npx remotion bundle src/index.ts --out-dir build
 TMPDIR=./.tmp npx remotion render build [CompId] out/[PROJECT_SLUG].mp4 \
-  --codec=h264 --pixel-format=yuv420p --crf=18 --audio-codec=aac --audio-bitrate=256k --gl=angle --concurrency=2
+  --codec=h264 --pixel-format=yuv420p --crf=17 --audio-codec=aac --log=error
 ```
+*(Using local `build/` and `TMPDIR=./.tmp` prevents `/tmp` reaper/tmpwatch from deleting bundled assets or `pre-encode.mp4` during long renders.)*
 
 ### Path B — package install blocked (fallback)
 Write a minimal `remotion` shim + bundle with `esbuild` + `react-dom/server` (`renderToStaticMarkup`) + headless Chrome screenshot loop (`jpeg` q92) piped into `ffmpeg` (`libx264`, `crf 18`, `yuv420p`, `aac 192k`, `adelay=PRE*1000`, `afade` 0.8s). State clearly in the final message if Path B was used.
@@ -150,8 +158,8 @@ Write a minimal `remotion` shim + bundle with `esbuild` + `react-dom/server` (`r
 ---
 
 ## 9. VERIFICATION (look at the images, don't just trust the code)
-Render 6 stills first (`Intro`, `Mid-word typing`, `Popup frame`, `Zoom-out breath`, `Climax frame`, `Finale`) and visually inspect them; fix any issues before full render.
-After full render: run `ffprobe` (`1080x1920`, `60/1`, `h264` + `aac`, `duration == PRE + CLIP_DUR + POST`) and inspect 1 mid-video frame from the final MP4.
+Render stills first (`Wide Intro`, `MirrorReflection mid-typing`, `Popup frame`, `Zoom-out breath`, `Finale`) and visually inspect them; verify the wide opening, visible mirror reflection **below** the active line, blinking caret, and unclipped finale pills before full render.
+After full render: run `ffprobe` (`1080x1920`, `60/1`, `h264` + `aac`, `duration == PRE + CLIP_DUR + POST`).
 
 ---
 
