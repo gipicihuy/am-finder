@@ -1,4 +1,4 @@
-# 3D Macro Kinetic Code-Typography Lyric Video — Master Prompt v3 (battle-tested)
+# 3D Macro Kinetic Code-Typography Lyric Video — Master Prompt v4 (battle-tested)
 
 Paste this into any AI coding agent / CLI (Claude Code, Codex, Antigravity, Cursor, Gemini CLI). Fill in the `[PLACEHOLDERS]` in **Section 11** first.
 
@@ -63,13 +63,20 @@ Per-word flags map `"line:word"` -> `{ squig, hl, pill }` and an emotional color
 ---
 
 ## 4. TYPING ENGINE
-- **Word typing duration (seconds):**
-  - non-last word: `min(gapToNextWordMs * 0.85, max(180, chars * 68)) / 1000`
-  - last word of a line: `min(max(320, chars * 110) / 1000, sustain * 0.9)`
-  Characters are spread evenly over that duration; syntax between words is typed in the gap between words (leading syntax like `return ` is typed just before its first word).
+- **Adaptive word pacing (no rushing dense lines, no dragging sparse lines):**
+  - Given line slot `slot = max(0.5, lineEnd - lineStart)`:
+    - `idealBody = max(0.55, (n - 1) * 0.16 + leadChars * 0.022)`
+    - `maxBody = max(0.45, min(slot * 0.80, slot - 0.34))`
+    - `body = clamp(idealBody, min(slot * 0.48, maxBody), maxBody)`
+  - Distribute word starts over `body` weighted by `word.length + 1.8`.
+  - **Reserve syntax spacing before words:** count syntax chars (`nextSyn`) preceding each word and reserve `synReserve = nextSyn > 0 ? min(gap * 0.38, nextSyn * 0.028 + 0.016) : 0.012` so multi-char punctuation like `(["` or `"]).` never bursts into 1 single frame.
+  - **Word typing duration (seconds):**
+    - non-last word: `avail = max(0.10, gap - synReserve)`, `clamp(min(avail, max(0.15, chars * 0.048)), 0.10, min(0.34, avail))`
+    - last word of a line: `clamp(min(sustain * 0.72, max(0.24, chars * 0.052)), 0.24, 0.42)` (or `clamp(min(sustain * 0.78, 0.56), 0.38, 0.62)` when it has an IntelliSense popup)
+  Characters are spread evenly over that duration; syntax between words is typed smoothly in the reserved gap before the next word (leading syntax like `return ` is typed just before its first word).
 - **Monotonic stamping:** every typed char gets a time `>= previous + 0.0005s` so on-screen order always equals time order.
 - Pre-typed rows (the function wrapper) must not create caret cells.
-- **Wide establishing intro -> smooth zoom-in:** the caret idles (visibly blinking) at the first lyric row/indent from frame 0; the camera starts wide (`scale = 0.88`, centered on the IDE window) for `~0.14s` so the viewer sees the full IDE frame, then swoops smoothly (`smootherstep`) to macro (`scale = 2.45`) right onto that blinking caret before the first word starts.
+- **Wide establishing intro -> smooth zoom-in:** the caret idles (visibly blinking) at the first lyric row/indent from frame 0; the camera starts wide (`scale = 0.74`, centered on the IDE window) for `~0.14s` so the viewer sees the full IDE frame, then swoops smoothly (`smootherstep`) to macro (`scale = 2.72`) right onto that blinking caret before the first word starts.
 - **Auto-closing quote preview:** when an opening `"` is typed, show a dim (`opacity: 0.32`) closing `"` directly ahead of the caret until the real closing quote is typed.
 - **Typing neon flash:** each newly typed character briefly flashes (`0..200ms`) with a bright white-core + self-colored neon bloom (`textShadow: 0 0 10px rgba(255,255,255,0.75), 0 0 18px ${c}, 0 0 34px ${c}CC` and subtle `scale(1.08 -> 1.0)`), then settles into normal dual-layer halation.
 
@@ -92,12 +99,12 @@ Per-word flags map `"line:word"` -> `{ squig, hl, pill }` and an emotional color
 
 ---
 
-## 6. 3D CAMERA RIG (butter-smooth v3: continuous target + 2nd-order spring)
-All motion must be deterministic and precomputed per frame in module scope (`CAMERA_FRAMES`). No CSS transitions/keyframes, `setTimeout`, or `requestAnimationFrame`.
+## 6. 3D CAMERA RIG (butter-smooth v4: continuous target + 2nd-order spring + cinema sway)
+All motion must be deterministic and precomputed per frame in module scope (`CAMERA_FRAMES`). Keep the background pure OLED black (`#000000`) — no background particles/dots or bass-pulse camera shake. No CSS transitions/keyframes, `setTimeout`, or `requestAnimationFrame`.
 
 - **Layout constants:** `FONT=40`, `CW=24`, `LH=64`, `GUTTER=100`, `X0=128`, `Y0=148`, `PLANE_WIDTH=1380`, `EDITOR_HEIGHT ~1180`, `TERMINAL_HEIGHT=380`.
 - **Viewport:** `perspective: 950px`, `transformStyle: 'preserve-3d'`.
-  Plane transform: `translate3d(ax*W, ay*H) rotateX rotateY rotateZ scale(s) translate3d(-camX, -camY)` pinning the caret at anchor `(58% W, 55% H)` in macro shots (`MACRO_SCALE = 2.45`).
+  Plane transform: `translate3d(ax*W + swayX, ay*H + swayY) rotateX rotateY rotateZ scale(s) translate3d(-camX, -camY)` pinning the caret at anchor `(56% W, 54% H)` in macro shots (`MACRO_SCALE = 2.72`).
 
 ### Continuous sub-frame target + lookahead pre-glide (CRITICAL — zero teleport or whip)
 - Do NOT feed discrete integer character positions directly into the spring, and do NOT wait until the next line starts to move left.
@@ -105,32 +112,32 @@ All motion must be deterministic and precomputed per frame in module scope (`CAM
   - **Same line:** smoothly interpolate X (`smoothstep`) between `prevCell` and `nextCell` over the gap between them.
   - **Line transition:** start gliding (`smootherstep`) toward `nextCell` (new line's left indent) during the last `glideDur = min(0.36, max(0.16, gap * 0.78))` seconds before `nextCell.timeSec`. This produces a natural, flowing right-to-left sweep across lines.
 - Integrate a **2nd-order critically-damped physics spring** sequentially across `frame = 0 .. TOTAL_FRAMES` (2 substeps per frame for stability):
-  - `stiffX = timeSec < PRE_SEC ? 42 : 30` (`dampX = 2 * sqrt(stiffX) * 1.04`)
-  - `stiffY = 36` (`dampY = 2 * sqrt(36) * 1.03`)
-  - `stiffS = 32` (`dampS = 2 * sqrt(32) * 1.02`)
-- **Carriage-return micro scale dip:** when `|targetX - camX| > 120px` during normal typing, dip target scale gently (`carriageDip = min(0.28, (panDist - 120) * 0.00065)`) so the camera breathes out as it sweeps left and refocuses on the new line.
+  - `stiffX = timeSec < PRE_SEC ? 36 : 22` (`dampX = 2 * sqrt(stiffX) * 1.05`)
+  - `stiffY = 28` (`dampY = 2 * sqrt(28) * 1.04`)
+  - `stiffS = 24` (`dampS = 2 * sqrt(24) * 1.03`)
+- **Carriage-return micro scale dip:** when `|targetX - camX| > 110px` during normal typing, dip target scale gently (`carriageDip = min(0.32, (panDist - 110) * 0.00075)`) so the camera breathes out as it sweeps left and refocuses on the new line.
 
 ### Wide intro, active sway, velocity banking, breaths, finale & motion blur
-- **Wide opening -> macro zoom-in:** start at `camX = 620, camY = 540, curScale = 0.88`, `rotateX = 7.5deg`, `rotateZ = -4.2deg`. Hold `~0.14s`, then `smootherstep` to `initPt`, `MACRO_SCALE = 2.45`, `rotateX = 5.0deg`, `rotateZ = 4.5deg` by `PRE_SEC + 0.08s`.
-- **Active smooth handheld sway + 3D velocity banking:**
-  - `swayX = 11 * sin(f * 0.034) + 5 * sin(f * 0.063 + 1.1)`
-  - `swayY = 8 * sin(f * 0.04 + 0.5) + 4 * cos(f * 0.061)`
-  - `velBankY = clamp(velX * 0.007, -4.5, 4.5) * (1 - finaleFactor)`
-  - `velBankZ = clamp(-velX * 0.0025, -1.8, 1.8) * (1 - finaleFactor)`
-  - `rotateX = baseX + 2.0 * sin(f * 0.028)`
-  - `rotateY = sin(f * 0.023) * 5.6 + velBankY`
-  - `rotateZ = baseZ + velBankZ + 1.4 * sin(f * 0.032) + 0.8 * cos(f * 0.051)`
-  - `breathing = 1 + 0.012 * sin(f * 0.04)`
-- **Zoom-out breaths (3–4):** place ONLY in real vocal holds/gaps `>= ~0.65s` derived from word timestamps. `smootherstep` rise/plateau/fall, `targetScale -> ~1.42–1.45`, `rotateZ` alternating `+4.5deg / -4.8deg`, aiming directly toward the upcoming line's left indent during zoom-in (`t > 0.46`) so there is never a middle-pause snap.
-- **Finale:** after the final word + `}`, zoom out (`smootherstep` over `1.15s`) to `scale ~0.77`, `camX ~690`, `camY ~820`, `rotateZ: -7.2deg` so the entire `1380px` plane (gutter + all lines + pills + terminal + status bar) fits inside `1080x1920` without clipping. Fade smoothly to black over the final `0.85s` (`Easing.inOut(Easing.cubic)`).
+- **Wide opening -> macro zoom-in:** start at `camX = 690, camY = 760, curScale = 0.74`, `rotateX = 9.5deg`, `rotateZ = -5.0deg`. Hold `~0.14s`, then `smootherstep` to `initPt`, `MACRO_SCALE = 2.72`, `rotateX = 7.5deg`, `rotateZ = 5.5deg` by `PRE_SEC + 0.08s`.
+- **Active smooth handheld cinema sway + 3D velocity banking:**
+  - `swayX = 14 * sin(f * 0.029) + 6 * sin(f * 0.053 + 1.1)`
+  - `swayY = 10 * sin(f * 0.035 + 0.5) + 5 * cos(f * 0.051)`
+  - `velBankY = clamp(velX * 0.0095, -6.5, 6.5) * (1 - finaleFactor)`
+  - `velBankZ = clamp(-velX * 0.0038, -2.8, 2.8) * (1 - finaleFactor)`
+  - `rotateX = baseX + 2.6 * sin(f * 0.025)`
+  - `rotateY = (sin(f * 0.021) * 7.2 + velBankY) * (1 - finaleFactor * 0.9)`
+  - `rotateZ = baseZ + velBankZ + 2.1 * sin(f * 0.028) + 1.1 * cos(f * 0.047)`
+  - `breathing = 1 + 0.016 * sin(f * 0.036)`
+- **Zoom-out breaths (3–4):** place ONLY in real vocal holds/gaps `>= ~0.62s` derived from word timestamps. `smootherstep` rise/plateau/fall, `targetScale -> ~1.48`, `rotateZ` alternating `+4.5deg / -4.8deg`, aiming directly toward the upcoming line's left indent during zoom-in so there is never a middle-pause snap.
+- **Finale:** after the final word + `}`, zoom out (`smootherstep` over `1.15s`) to `scale ~0.68`, `camX ~690`, `camY ~PLANE_CY`, `rotateZ: -7.2deg` so the entire `1380px` plane (gutter + all lines + pills + terminal + status bar) fits inside `1080x1920` without clipping. Fade smoothly to black over the final `0.85s`.
 - **Subtle directional motion blur:** measure screen velocity `(vx, vy)` and `dlnS`; apply `<feGaussianBlur stdDeviation="bx by">` on the screen-space wrapper ONLY when `vMag > 14 || dlnS > 0.005`, capped at `3.2px` so code stays crisp.
 
 ### 5 signature effects (all required)
 1. **Glass mirror (MUST sit BELOW active line):** active line only, `top: topOffset + LINE_HEIGHT - 10`, `height: LINE_HEIGHT`, `transform: 'scaleY(-1)'`, `transformOrigin: 'center center'` (**NEVER** `'top center'`, which flips it upward over the active line!), `opacity: 0.36`, `filter: 'blur(0.9px)'`, `maskImage: 'linear-gradient(to top, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0) 82%)'`, including chars, colors, and white/neon caret glow.
-2. **Per-line depth of field** by distance from active row (`0 -> blur 0, op 1` | `1 -> blur 1.2px, op 0.72` | `>=2 -> blur 2.5–5.5px, op 0.56–0.40`), softened during zoom-outs (`* (1 - zoomOut * 0.82)`).
+2. **Active line highlight + per-line depth of field:** active row (`d === 0`) gets a subtle highlight `background: rgba(148,163,184,0.07)` and left green gutter accent `borderLeft: 3px solid #34D399` with `blur 0, op 1`; adjacent row (`d === 1 -> blur 1.5px, op 0.64`); distant rows (`d >= 2 -> blur 3.0–6.5px, op 0.45–0.25`), softened during zoom-outs (`* (1 - zoomOut * 0.82)`).
 3. **Self-colored neon halation:** `textShadow: 0 0 8px ${c}66, 0 0 18px ${c}33` per token + typing neon flash + layered caret bloom.
 4. **Authentic IDE chrome** (**Section 5**).
-5. **OLED vignette + grain:** heavy radial + top/bottom black vignette (relaxed ~70% during zoom-outs/finale) + `0.015`-opacity `<feTurbulence>` grain (`seed = frame % 12`).
+5. **Moody OLED vignette + grain:** smooth radial (`0%` at 42%, `0.45` at 74%, `0.92` at 100%) + top (`280px`, `0.88 -> 0.35 -> 0`) and bottom (`300px`, `0.92 -> 0.40 -> 0`) black gradients (relaxed ~68% during zoom-outs/finale) + `0.015`-opacity `<feTurbulence>` grain (`seed = frame % 12`).
 
 ---
 
