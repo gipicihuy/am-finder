@@ -8,8 +8,10 @@ import { AmLogo } from "@/components/AmLogo";
 import { APK_URL } from "@/lib/app-links";
 import { isInAndroidApp, isIos } from "@/lib/in-app";
 import { clearBrandFlight, flyBrand, prefersReducedMotion } from "@/lib/brand-flight";
-import { useUi } from "@/components/LocaleProvider";
+import { useLocale, useUi } from "@/components/LocaleProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { detectApkVersion } from "@/lib/apk-version";
+import type { Locale } from "@/lib/i18n";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -124,12 +126,42 @@ function ArrowOutIcon() {
   );
 }
 
+function InfoCircleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 16v-4M12 8h.01" />
+    </svg>
+  );
+}
+
+type AppVersionInfo = {
+  latest_version: string;
+  minimum_version: string;
+  update_url: string;
+  release_notes: string | Partial<Record<Locale, string>>;
+};
+
+function pickReleaseNotes(notes: AppVersionInfo["release_notes"] | undefined, locale: Locale): string {
+  if (!notes) return "";
+  if (typeof notes === "string") return notes;
+  return (
+    notes[locale] ||
+    notes.en ||
+    notes.id ||
+    Object.values(notes).find((text) => typeof text === "string" && text) ||
+    ""
+  );
+}
+
 type BranchItem = {
   value: string;
   label: string;
-  href: string;
+  href?: string;
   icon: ReactNode;
   external?: boolean;
+  badge?: string;
+  onSelect?: () => void;
 };
 
 type BranchSection = {
@@ -147,10 +179,14 @@ const BM_MARK = 16;
 
 export function SideMenu() {
   const ui = useUi();
+  const { locale } = useLocale();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [showApk, setShowApk] = useState(false);
+  const [appInfo, setAppInfo] = useState<AppVersionInfo | null>(null);
+  const [versionOpen, setVersionOpen] = useState(false);
+  const [installedVer, setInstalledVer] = useState<string | null>(null);
   const [openSections, setOpenSections] = useState<Set<string>>(
     () => new Set(["presets", "app", "support"]),
   );
@@ -165,6 +201,22 @@ export function SideMenu() {
   useEffect(() => {
     setMounted(true);
     setShowApk(!isInAndroidApp() && !isIos());
+    const apk = detectApkVersion();
+    if (apk.isApk && apk.version) setInstalledVer(apk.version);
+    const controller = new AbortController();
+    fetch("/api/app-update", { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data || !data.latest_version) return;
+        setAppInfo({
+          latest_version: String(data.latest_version),
+          minimum_version: String(data.minimum_version || data.latest_version),
+          update_url: String(data.update_url || APK_URL),
+          release_notes: data.release_notes ?? "",
+        });
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
   }, []);
 
   useEffect(
@@ -257,15 +309,31 @@ export function SideMenu() {
         ],
       },
     ];
+    const appItems: BranchItem[] = [];
     if (showApk) {
-      list.push({
-        key: "app",
-        label: ui.menu.groups.app,
-        children: [
-          { value: "apk", label: ui.menu.items.apk, href: APK_URL, icon: <DownloadIcon />, external: true },
-        ],
+      appItems.push({
+        value: "apk",
+        label: ui.menu.items.apk,
+        href: APK_URL,
+        icon: <DownloadIcon />,
+        external: true,
       });
     }
+    appItems.push({
+      value: "version",
+      label: ui.menu.items.versionInfo,
+      icon: <InfoCircleIcon />,
+      badge: appInfo?.latest_version ? `v${appInfo.latest_version}` : undefined,
+      onSelect: () => {
+        closeMenu(false);
+        setVersionOpen(true);
+      },
+    });
+    list.push({
+      key: "app",
+      label: ui.menu.groups.app,
+      children: appItems,
+    });
     list.push({
       key: "support",
       label: ui.menu.groups.support,
@@ -285,7 +353,7 @@ export function SideMenu() {
       })),
     });
     return list;
-  }, [ui, showApk, whatsapp.href, donate.href, legal]);
+  }, [ui, showApk, whatsapp.href, donate.href, legal, appInfo?.latest_version]);
 
   const activeValue = urlActive
     ? "url"
@@ -418,10 +486,24 @@ export function SideMenu() {
                                 {kid.icon}
                               </span>
                               <span className="branched-menu__label">{kid.label}</span>
+                              {kid.badge ? <span className="branched-menu__badge">{kid.badge}</span> : null}
                               {kid.external ? <ArrowOutIcon /> : null}
                             </>
                           );
-                          if (kid.external) {
+                          if (kid.onSelect) {
+                            return (
+                              <button
+                                key={kid.value}
+                                type="button"
+                                className="branched-menu__item"
+                                tabIndex={isOpen ? 0 : -1}
+                                onClick={kid.onSelect}
+                              >
+                                {content}
+                              </button>
+                            );
+                          }
+                          if (kid.external && kid.href) {
                             return (
                               <a
                                 key={kid.value}
@@ -439,7 +521,7 @@ export function SideMenu() {
                             <Link
                               key={kid.value}
                               className="branched-menu__item"
-                              href={kid.href}
+                              href={kid.href || "/"}
                               aria-current={isActive ? "page" : undefined}
                               data-active={isActive ? "" : undefined}
                               tabIndex={isOpen ? 0 : -1}
@@ -461,6 +543,88 @@ export function SideMenu() {
     </div>
   );
 
+  const releaseNotes = pickReleaseNotes(appInfo?.release_notes, locale);
+
+  const versionModal = versionOpen ? (
+    <div
+      className="app-update-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="side-version-title"
+      onClick={() => setVersionOpen(false)}
+    >
+      <div className="app-update-modal" onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          className="app-update-close"
+          onClick={() => setVersionOpen(false)}
+          aria-label={ui.common.close}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          </svg>
+        </button>
+
+        <div className="app-update-icon-wrap">
+          <div className="app-update-icon is-optional" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 16v-4M12 8h.01" />
+            </svg>
+          </div>
+        </div>
+
+        <h2 id="side-version-title" className="app-update-title">
+          {ui.menu.items.versionInfo}
+        </h2>
+
+        <div className="app-update-badges">
+          {installedVer ? (
+            <>
+              <span className="app-update-badge is-current">
+                {ui.update.currentVersion}: v{installedVer}
+              </span>
+              <span className="app-update-arrow" aria-hidden="true">→</span>
+            </>
+          ) : null}
+          <span className="app-update-badge is-target-optional">
+            {ui.update.newVersion}: v{appInfo?.latest_version || "1.8"}
+          </span>
+        </div>
+
+        {releaseNotes ? (
+          <div className="app-update-notes-box">
+            <span className="app-update-notes-label">{ui.update.releaseNotes}</span>
+            <p className="app-update-notes-content">{releaseNotes}</p>
+          </div>
+        ) : null}
+
+        <div className="app-update-actions">
+          <a
+            href={appInfo?.update_url || APK_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-primary app-update-primary"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span>{ui.menu.items.apk}</span>
+          </a>
+          <button
+            type="button"
+            className="app-update-later"
+            onClick={() => setVersionOpen(false)}
+          >
+            {ui.common.close}
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   return (
     <div className="nav-menu">
       <button
@@ -475,6 +639,7 @@ export function SideMenu() {
         <MenuIcon />
       </button>
       {mounted ? createPortal(drawer, document.body) : null}
+      {mounted && versionModal ? createPortal(versionModal, document.body) : null}
     </div>
   );
 }
