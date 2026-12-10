@@ -125,12 +125,12 @@ type BranchSection = {
   children: BranchItem[];
 };
 
-const BM_PAD = 6;
-const BM_ROW = 44;
-const BM_INDENT = 42;
-const BM_TRUNK = 15;
-const BM_RADIUS = 10;
-const BM_MARK = 18;
+const BM_PAD = 3;
+const BM_ROW = 36;
+const BM_INDENT = 32;
+const BM_TRUNK = 11;
+const BM_RADIUS = 8;
+const BM_MARK = 16;
 
 export function SideMenu() {
   const ui = useUi();
