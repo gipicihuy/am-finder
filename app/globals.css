@@ -6329,10 +6329,6 @@ html[data-theme="light"] .notice-icon {
   border-radius: 7px;
 }
 
-[data-results="search"] .cand-thumb.is-grid {
-  aspect-ratio: 9 / 12;
-}
-
 .cand-index {
   position: absolute;
   top: 8px;
