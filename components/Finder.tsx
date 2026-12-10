@@ -158,9 +158,13 @@ export function Finder({
     };
   }, [mode, ui.finder.tabUrl, ui.finder.tabSearch]);
 
+  const winCleanupRef = useRef<(() => void) | null>(null);
+
   useEffect(() => {
     const d = dragRef.current;
     return () => {
+      winCleanupRef.current?.();
+      winCleanupRef.current = null;
       if (d.rafId) {
         cancelAnimationFrame(d.rafId);
         d.rafId = 0;
@@ -273,7 +277,11 @@ export function Finder({
     const active = el.querySelector<HTMLElement>('[aria-selected="true"]');
     if (!tab0 || !tab1 || !active) return;
 
+    winCleanupRef.current?.();
+    winCleanupRef.current = null;
+
     const d = dragRef.current;
+    const wasSpringing = d.springing;
     if (d.rafId) {
       cancelAnimationFrame(d.rafId);
       d.rafId = 0;
@@ -291,106 +299,98 @@ export function Finder({
     d.maxX = tab1.offsetLeft;
     d.w0 = tab0.offsetWidth;
     d.w1 = tab1.offsetWidth;
-    d.baseX = active.offsetLeft;
-    d.currentX = active.offsetLeft;
-    d.currentW = active.offsetWidth;
-    d.targetX = active.offsetLeft;
-    d.targetW = active.offsetWidth;
+    d.baseX = wasSpringing ? d.currentX : active.offsetLeft;
+    d.currentX = d.baseX;
+    d.currentW = wasSpringing ? d.currentW : active.offsetWidth;
+    d.targetX = d.baseX;
+    d.targetW = d.currentW;
     d.vx = 0;
     d.vw = 0;
     el.dataset.ready = "1";
     el.dataset.pressed = "1";
-  };
 
-  const handleTabsPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const d = dragRef.current;
-    const el = tabsRef.current;
-    if (!d.active || e.pointerId !== d.pointerId || !el) return;
+    const onWinMove = (ev: PointerEvent) => {
+      if (!d.active || ev.pointerId !== d.pointerId) return;
+      const dx = ev.clientX - d.startX;
+      const dy = ev.clientY - d.startY;
 
-    const dx = e.clientX - d.startX;
-    const dy = e.clientY - d.startY;
-
-    if (!d.dragging) {
-      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.2) {
-        d.active = false;
-        delete el.dataset.pressed;
-        return;
-      }
-      if (Math.abs(dx) < 6) return;
-      d.dragging = true;
-      d.suppressClick = true;
-      el.dataset.dragging = "1";
-      try {
-        el.setPointerCapture(e.pointerId);
-      } catch {
-        /* ignore capture errors on synthetic events */
-      }
-    }
-
-    const now = performance.now();
-    const dtMs = Math.max(8, now - d.lastTime);
-    const instVx = ((e.clientX - d.lastClientX) / dtMs) * 16.667;
-    d.vx = d.vx * 0.55 + instVx * 0.45;
-    d.lastClientX = e.clientX;
-    d.lastTime = now;
-
-    const rawX = d.baseX + dx;
-    const rubber = (over: number) => (over * 16) / (over + 28);
-    let clampedX = rawX;
-    if (rawX < d.minX) clampedX = d.minX - rubber(d.minX - rawX);
-    else if (rawX > d.maxX) clampedX = d.maxX + rubber(rawX - d.maxX);
-
-    const span = Math.max(1, d.maxX - d.minX);
-    const progress = Math.max(0, Math.min(1, (clampedX - d.minX) / span));
-    d.targetX = clampedX;
-    d.targetW = d.w0 + (d.w1 - d.w0) * progress;
-
-    startGlassLoop();
-  };
-
-  const finishTabsDrag = (e: React.PointerEvent<HTMLDivElement>) => {
-    const d = dragRef.current;
-    const el = tabsRef.current;
-    if (!d.active || e.pointerId !== d.pointerId) return;
-    d.active = false;
-    if (el) delete el.dataset.pressed;
-
-    if (!d.dragging) return;
-    d.dragging = false;
-    if (el) {
-      try {
-        if (el.hasPointerCapture(e.pointerId)) {
-          el.releasePointerCapture(e.pointerId);
+      if (!d.dragging) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+          d.active = false;
+          delete el.dataset.pressed;
+          winCleanupRef.current?.();
+          winCleanupRef.current = null;
+          return;
         }
-      } catch {
-        /* ignore */
+        if (Math.abs(dx) < 6) return;
+        d.dragging = true;
+        d.suppressClick = true;
+        el.dataset.dragging = "1";
       }
-      const tab0 = el.querySelector<HTMLElement>("#tab-url");
-      const tab1 = el.querySelector<HTMLElement>("#tab-search");
-      if (tab0 && tab1) {
-        const span = Math.max(1, d.maxX - d.minX);
-        const progress = Math.max(0, Math.min(1, (d.currentX - d.minX) / span));
-        const flickVx = performance.now() - d.lastTime < 90 ? d.vx : 0;
-        let targetMode: Mode;
-        if (flickVx > 2.2) targetMode = "search";
-        else if (flickVx < -2.2) targetMode = "url";
-        else targetMode = progress >= 0.5 ? "search" : "url";
 
-        const targetTab = targetMode === "url" ? tab0 : tab1;
-        d.targetX = targetTab.offsetLeft;
-        d.targetW = targetTab.offsetWidth;
-        d.springing = true;
-        startGlassLoop();
-        if (targetMode !== mode) {
-          chooseMode(targetMode);
-        }
-      } else {
-        delete el.dataset.dragging;
+      const now = performance.now();
+      const dtMs = Math.max(8, now - d.lastTime);
+      const instVx = ((ev.clientX - d.lastClientX) / dtMs) * 16.667;
+      d.vx = d.vx * 0.55 + instVx * 0.45;
+      d.lastClientX = ev.clientX;
+      d.lastTime = now;
+
+      const rawX = d.baseX + dx;
+      const rubber = (over: number) => (over * 16) / (over + 28);
+      let clampedX = rawX;
+      if (rawX < d.minX) clampedX = d.minX - rubber(d.minX - rawX);
+      else if (rawX > d.maxX) clampedX = d.maxX + rubber(rawX - d.maxX);
+
+      const span = Math.max(1, d.maxX - d.minX);
+      const progress = Math.max(0, Math.min(1, (clampedX - d.minX) / span));
+      d.targetX = clampedX;
+      d.targetW = d.w0 + (d.w1 - d.w0) * progress;
+
+      startGlassLoop();
+    };
+
+    const onWinEnd = (ev: PointerEvent) => {
+      if (!d.active || ev.pointerId !== d.pointerId) return;
+      d.active = false;
+      delete el.dataset.pressed;
+      winCleanupRef.current?.();
+      winCleanupRef.current = null;
+
+      if (!d.dragging) return;
+      d.dragging = false;
+
+      const span = Math.max(1, d.maxX - d.minX);
+      const progress = Math.max(0, Math.min(1, (d.currentX - d.minX) / span));
+      const flickVx = performance.now() - d.lastTime < 90 ? d.vx : 0;
+      let targetMode: Mode;
+      if (flickVx > 2.2) targetMode = "search";
+      else if (flickVx < -2.2) targetMode = "url";
+      else targetMode = progress >= 0.5 ? "search" : "url";
+
+      const targetTab = targetMode === "url" ? tab0 : tab1;
+      d.targetX = targetTab.offsetLeft;
+      d.targetW = targetTab.offsetWidth;
+      d.springing = true;
+      startGlassLoop();
+
+      const currentMode = el.dataset.mode === "search" ? "search" : "url";
+      if (targetMode !== currentMode) {
+        chooseMode(targetMode);
       }
-    }
-    window.setTimeout(() => {
-      dragRef.current.suppressClick = false;
-    }, 120);
+
+      window.setTimeout(() => {
+        dragRef.current.suppressClick = false;
+      }, 120);
+    };
+
+    window.addEventListener("pointermove", onWinMove, { passive: true });
+    window.addEventListener("pointerup", onWinEnd);
+    window.addEventListener("pointercancel", onWinEnd);
+    winCleanupRef.current = () => {
+      window.removeEventListener("pointermove", onWinMove);
+      window.removeEventListener("pointerup", onWinEnd);
+      window.removeEventListener("pointercancel", onWinEnd);
+    };
   };
 
   const handleTabsClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -766,10 +766,6 @@ export function Finder({
         role="tablist"
         aria-label={ui.finder.tabsLabel}
         onPointerDown={handleTabsPointerDown}
-        onPointerMove={handleTabsPointerMove}
-        onPointerUp={finishTabsDrag}
-        onPointerCancel={finishTabsDrag}
-        onLostPointerCapture={finishTabsDrag}
         onClickCapture={handleTabsClickCapture}
       >
         <span className="mode-tab-glass" aria-hidden="true">
