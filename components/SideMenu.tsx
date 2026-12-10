@@ -126,11 +126,11 @@ type BranchSection = {
 };
 
 const BM_PAD = 6;
-const BM_ROW = 38;
-const BM_INDENT = 40;
-const BM_TRUNK = 14;
+const BM_ROW = 44;
+const BM_INDENT = 42;
+const BM_TRUNK = 15;
 const BM_RADIUS = 10;
-const BM_MARK = 16;
+const BM_MARK = 18;
 
 export function SideMenu() {
   const ui = useUi();
@@ -139,7 +139,7 @@ export function SideMenu() {
   const [mounted, setMounted] = useState(false);
   const [showApk, setShowApk] = useState(false);
   const [openSections, setOpenSections] = useState<Set<string>>(
-    () => new Set(["presets", "app", "support", "info"]),
+    () => new Set(["presets", "app", "support"]),
   );
   const openerRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
