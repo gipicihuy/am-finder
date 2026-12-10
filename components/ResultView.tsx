@@ -1511,7 +1511,7 @@ export function ResultView({ result }: { result: FindResult }) {
   // "none") tapi linknya tidak ketemu, pesannya "link tidak ditemukan". Kalau
   // konteks preset tidak terdeteksi sama sekali, berarti video memang tidak
   // mengandung preset — walaupun ada sumber lain seperti Chat WA.
-  const missText = result.checked?.context !== "none" ? ui.states.noLink : ui.states.notFound;
+  const missText = result.checked?.context !== "none" || (result.shareLinks?.length ?? 0) > 0 ? ui.states.noLink : ui.states.notFound;
   const shares = result.shareLinks ?? [];
 
   if (presets.length === 0) {
