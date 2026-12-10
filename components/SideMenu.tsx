@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AmLogo } from "@/components/AmLogo";
 import { APK_URL } from "@/lib/app-links";
@@ -95,14 +95,6 @@ function DocIcon() {
   );
 }
 
-function ChevronIcon() {
-  return (
-    <svg className="drawer-end" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M9 6l6 6-6 6" />
-    </svg>
-  );
-}
-
 function ChevronDownIcon() {
   return (
     <svg className="drawer-end drawer-end-toggle" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -119,16 +111,42 @@ function ArrowOutIcon() {
   );
 }
 
+type BranchItem = {
+  value: string;
+  label: string;
+  href: string;
+  icon: ReactNode;
+  external?: boolean;
+};
+
+type BranchSection = {
+  key: string;
+  label: string;
+  children: BranchItem[];
+};
+
+const BM_PAD = 6;
+const BM_ROW = 38;
+const BM_INDENT = 40;
+const BM_TRUNK = 14;
+const BM_RADIUS = 10;
+const BM_MARK = 16;
+
 export function SideMenu() {
   const ui = useUi();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [showApk, setShowApk] = useState(false);
-  const [legalOpen, setLegalOpen] = useState(true);
+  const [openSections, setOpenSections] = useState<Set<string>>(
+    () => new Set(["presets", "app", "support", "info"]),
+  );
   const openerRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const headRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const markerRef = useRef<HTMLSpanElement>(null);
   const openRef = useRef(false);
 
   useEffect(() => {
@@ -213,6 +231,102 @@ export function SideMenu() {
   const historyActive = isHistoryPath(pathname);
   const dismiss = () => closeMenu(false);
 
+  const sections = useMemo<BranchSection[]>(() => {
+    const list: BranchSection[] = [
+      {
+        key: "presets",
+        label: ui.menu.groups.presets,
+        children: [
+          { value: "find", label: ui.menu.items.find, href: "/", icon: <SearchIcon /> },
+          { value: "history", label: ui.menu.items.history, href: "/history", icon: <ClockIcon /> },
+        ],
+      },
+    ];
+    if (showApk) {
+      list.push({
+        key: "app",
+        label: ui.menu.groups.app,
+        children: [
+          { value: "apk", label: ui.menu.items.apk, href: APK_URL, icon: <DownloadIcon />, external: true },
+        ],
+      });
+    }
+    list.push({
+      key: "support",
+      label: ui.menu.groups.support,
+      children: [
+        { value: "whatsapp", label: ui.menu.items.whatsapp, href: whatsapp.href, icon: <WhatsAppIcon />, external: true },
+        { value: "donate", label: ui.menu.items.donate, href: donate.href, icon: <HandHeartIcon />, external: true },
+      ],
+    });
+    list.push({
+      key: "info",
+      label: ui.menu.groups.info,
+      children: legal.map((item) => ({
+        value: item.href,
+        label: item.label,
+        href: item.href,
+        icon: <DocIcon />,
+      })),
+    });
+    return list;
+  }, [ui, showApk, whatsapp.href, donate.href, legal]);
+
+  const activeValue = finderActive
+    ? "find"
+    : historyActive
+      ? "history"
+      : legal.find((item) => item.href === pathname)?.href ?? "";
+
+  const activeSectionIdx = sections.findIndex((s) => s.children.some((kid) => kid.value === activeValue));
+  const activeSectionKey = activeSectionIdx >= 0 ? sections[activeSectionIdx].key : "";
+  const markerShown = activeSectionIdx >= 0 && openSections.has(activeSectionKey);
+
+  useLayoutEffect(() => {
+    const place = (glide: boolean) => {
+      const m = markerRef.current;
+      const el = headRefs.current[activeSectionIdx];
+      if (!m) return;
+      const on = Boolean(markerShown && el);
+      if (!glide) m.style.transition = "none";
+      if (on && el) m.style.top = `${el.offsetTop + (el.offsetHeight - BM_MARK) / 2}px`;
+      m.toggleAttribute("data-on", on);
+      if (!glide) {
+        void m.offsetHeight;
+        m.style.transition = "";
+      }
+    };
+    place(true);
+    let first = true;
+    const ro = new ResizeObserver(() => {
+      if (first) {
+        first = false;
+        return;
+      }
+      place(false);
+    });
+    if (navRef.current) ro.observe(navRef.current);
+    return () => ro.disconnect();
+  }, [activeSectionIdx, markerShown, open, sections]);
+
+  const toggleSection = (key: string) => {
+    setOpenSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const r = Math.min(BM_RADIUS, BM_ROW / 2 - 2);
+  const endX = BM_INDENT - 8;
+  const rowY = (k: number) => BM_PAD + k * BM_ROW + BM_ROW / 2;
+  const branchPath = (k: number) =>
+    `M ${BM_TRUNK} ${rowY(k) - r} A ${r} ${r} 0 0 0 ${BM_TRUNK + r} ${rowY(k)} H ${endX}`;
+  const reachPath = (k: number) =>
+    `M ${BM_TRUNK} 0 V ${rowY(k) - r} A ${r} ${r} 0 0 0 ${BM_TRUNK + r} ${rowY(k)} H ${endX}`;
+  const pathLen = (k: number) => rowY(k) - r + (Math.PI * r) / 2 + (endX - BM_TRUNK - r);
+
   const drawer = (
     <div className="drawer" data-open={open} inert={!open}>
       <div className="drawer-backdrop" onClick={() => closeMenu()} />
@@ -228,95 +342,104 @@ export function SideMenu() {
           </button>
         </div>
 
-        <nav className="drawer-nav" aria-label={ui.menu.title}>
-          <div className="drawer-group">
-            <p className="drawer-label">{ui.menu.groups.presets}</p>
-            <Link
-              className="drawer-item"
-              href="/"
-              aria-current={finderActive ? "page" : undefined}
-              onClick={dismiss}
-            >
-              <SearchIcon />
-              <span className="drawer-item-label">{ui.menu.items.find}</span>
-              <ChevronIcon />
-            </Link>
-            <Link
-              className="drawer-item"
-              href="/history"
-              aria-current={historyActive ? "page" : undefined}
-              onClick={dismiss}
-            >
-              <ClockIcon />
-              <span className="drawer-item-label">{ui.menu.items.history}</span>
-              <ChevronIcon />
-            </Link>
-          </div>
-
-          {showApk && (
-            <div className="drawer-group">
-              <p className="drawer-label">{ui.menu.groups.app}</p>
-              <a
-                className="drawer-item"
-                href={APK_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <DownloadIcon />
-                <span className="drawer-item-label">{ui.menu.items.apk}</span>
-                <ArrowOutIcon />
-              </a>
-            </div>
-          )}
-
-          <div className="drawer-group">
-            <p className="drawer-label">{ui.menu.groups.support}</p>
-            <a
-              className="drawer-item"
-              href={whatsapp.href}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <WhatsAppIcon />
-              <span className="drawer-item-label">{ui.menu.items.whatsapp}</span>
-              <ArrowOutIcon />
-            </a>
-            <a
-              className="drawer-item"
-              href={donate.href}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <HandHeartIcon />
-              <span className="drawer-item-label">{ui.menu.items.donate}</span>
-              <ArrowOutIcon />
-            </a>
-          </div>
-
-          <div className="drawer-group">
-            <p className="drawer-label">{ui.menu.groups.info}</p>
-            <button
-              type="button"
-              className="drawer-item"
-              aria-expanded={legalOpen}
-              aria-controls="drawer-legal"
-              onClick={() => setLegalOpen((value) => !value)}
-            >
-              <DocIcon />
-              <span className="drawer-item-label">{ui.menu.items.legal}</span>
-              <ChevronDownIcon />
-            </button>
-            {legalOpen && (
-              <div className="drawer-sub" id="drawer-legal">
-                {legal.map((item) => (
-                  <Link key={item.href} className="drawer-sub-link" href={item.href} onClick={dismiss}>
-                    {item.label}
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
-        </nav>
+        <div className="drawer-nav">
+          <nav ref={navRef} className="branched-menu" aria-label={ui.menu.title}>
+            <span ref={markerRef} className="branched-menu__marker" aria-hidden="true" />
+            {sections.map((section, i) => {
+              const isOpen = openSections.has(section.key);
+              const bodyH = BM_PAD * 2 + section.children.length * BM_ROW;
+              return (
+                <div
+                  key={section.key}
+                  className="branched-menu__section"
+                  data-open={isOpen ? "" : undefined}
+                >
+                  <button
+                    ref={(el) => {
+                      headRefs.current[i] = el;
+                    }}
+                    type="button"
+                    className="branched-menu__head"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleSection(section.key)}
+                  >
+                    <span className="branched-menu__head-label">{section.label}</span>
+                    <ChevronDownIcon />
+                  </button>
+                  <div className="branched-menu__body">
+                    <div className="branched-menu__fold">
+                      <div className="branched-menu__tree" style={{ height: bodyH }}>
+                        <svg className="branched-menu__lines" width={BM_INDENT} height={bodyH} aria-hidden="true">
+                          <path
+                            className="branched-menu__base"
+                            d={`M ${BM_TRUNK} 0 V ${rowY(section.children.length - 1) - r}`}
+                          />
+                          {section.children.map((kid, k) => (
+                            <path key={kid.value} className="branched-menu__base" d={branchPath(k)} />
+                          ))}
+                          {section.children.map((kid, k) => {
+                            const len = pathLen(k);
+                            const isActive = kid.value === activeValue;
+                            return (
+                              <path
+                                key={kid.value}
+                                className="branched-menu__reach"
+                                d={reachPath(k)}
+                                style={{
+                                  strokeDasharray: len,
+                                  strokeDashoffset: isActive ? 0 : len,
+                                }}
+                              />
+                            );
+                          })}
+                        </svg>
+                        {section.children.map((kid) => {
+                          const isActive = kid.value === activeValue;
+                          const content = (
+                            <>
+                              <span className="branched-menu__icon" aria-hidden="true">
+                                {kid.icon}
+                              </span>
+                              <span className="branched-menu__label">{kid.label}</span>
+                              {kid.external ? <ArrowOutIcon /> : null}
+                            </>
+                          );
+                          if (kid.external) {
+                            return (
+                              <a
+                                key={kid.value}
+                                className="branched-menu__item"
+                                href={kid.href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                tabIndex={isOpen ? 0 : -1}
+                              >
+                                {content}
+                              </a>
+                            );
+                          }
+                          return (
+                            <Link
+                              key={kid.value}
+                              className="branched-menu__item"
+                              href={kid.href}
+                              aria-current={isActive ? "page" : undefined}
+                              data-active={isActive ? "" : undefined}
+                              tabIndex={isOpen ? 0 : -1}
+                              onClick={dismiss}
+                            >
+                              {content}
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </nav>
+        </div>
       </div>
     </div>
   );
