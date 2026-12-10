@@ -1622,25 +1622,15 @@ export default function SearchTest({
     const reduce =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const doc = document as Document & {
-      startViewTransition?: (cb: () => void) => { finished: Promise<void> };
-    };
-
-    if (!reduce && typeof doc.startViewTransition === "function") {
-      // morph halus list <-> grid lewat View Transitions API
-      doc.startViewTransition(apply);
-      return;
-    }
 
     apply();
-    // fallback buat browser tanpa View Transitions API
     if (!reduce) {
       deckRef.current?.animate(
         [
-          { opacity: 0, transform: "translateY(6px)" },
+          { opacity: 0.72, transform: "translateY(4px)" },
           { opacity: 1, transform: "translateY(0)" },
         ],
-        { duration: 240, easing: "ease-out" }
+        { duration: 180, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
       );
     }
   }
