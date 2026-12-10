@@ -744,7 +744,7 @@ export function Finder({
           <filter id="mode-tab-liquid-glass" x="-15%" y="-15%" width="130%" height="130%">
             <feTurbulence
               type="fractalNoise"
-              baseFrequency="0.018 0.042"
+              baseFrequency="0.015 0.036"
               numOctaves="2"
               seed="7"
               result="noise"
@@ -752,7 +752,7 @@ export function Finder({
             <feDisplacementMap
               in="SourceGraphic"
               in2="noise"
-              scale="10"
+              scale="6"
               xChannelSelector="R"
               yChannelSelector="G"
             />
@@ -768,7 +768,6 @@ export function Finder({
         onPointerDown={handleTabsPointerDown}
         onClickCapture={handleTabsClickCapture}
       >
-        <span className="mode-tabs-backdrop" aria-hidden="true" />
         <span className="mode-tab-glass" aria-hidden="true">
           <span className="mode-tab-glass-refract" />
           <span className="mode-tab-glass-sheen" />
