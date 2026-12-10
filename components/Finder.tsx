@@ -359,12 +359,25 @@ export function Finder({
       } catch {
         /* ignore */
       }
-      const active = el.querySelector<HTMLElement>('[aria-selected="true"]');
-      if (active) {
-        d.targetX = active.offsetLeft;
-        d.targetW = active.offsetWidth;
+      const tab0 = el.querySelector<HTMLElement>("#tab-url");
+      const tab1 = el.querySelector<HTMLElement>("#tab-search");
+      if (tab0 && tab1) {
+        const span = Math.max(1, d.maxX - d.minX);
+        const progress = Math.max(0, Math.min(1, (d.currentX - d.minX) / span));
+        const flickVx = performance.now() - d.lastTime < 90 ? d.vx : 0;
+        let targetMode: Mode;
+        if (flickVx > 2.2) targetMode = "search";
+        else if (flickVx < -2.2) targetMode = "url";
+        else targetMode = progress >= 0.5 ? "search" : "url";
+
+        const targetTab = targetMode === "url" ? tab0 : tab1;
+        d.targetX = targetTab.offsetLeft;
+        d.targetW = targetTab.offsetWidth;
         d.springing = true;
         startGlassLoop();
+        if (targetMode !== mode) {
+          chooseMode(targetMode);
+        }
       } else {
         delete el.dataset.dragging;
       }
