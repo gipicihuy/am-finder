@@ -155,12 +155,18 @@ export function Finder({
     if (document.fonts) document.fonts.ready.then(place);
     return () => {
       observer.disconnect();
-      if (dragRef.current.rafId) {
-        cancelAnimationFrame(dragRef.current.rafId);
-        dragRef.current.rafId = 0;
-      }
     };
   }, [mode, ui.finder.tabUrl, ui.finder.tabSearch]);
+
+  useEffect(() => {
+    const d = dragRef.current;
+    return () => {
+      if (d.rafId) {
+        cancelAnimationFrame(d.rafId);
+        d.rafId = 0;
+      }
+    };
+  }, []);
 
   const startGlassLoop = () => {
     const d = dragRef.current;
@@ -763,6 +769,7 @@ export function Finder({
         onPointerMove={handleTabsPointerMove}
         onPointerUp={finishTabsDrag}
         onPointerCancel={finishTabsDrag}
+        onLostPointerCapture={finishTabsDrag}
         onClickCapture={handleTabsClickCapture}
       >
         <span className="mode-tab-glass" aria-hidden="true">
