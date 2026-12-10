@@ -210,6 +210,7 @@ function CandThumb({
   videoRef,
   unmuteLabel,
   muteLabel,
+  index,
 }: {
   url: string;
   thumb?: string;
@@ -229,6 +230,7 @@ function CandThumb({
   videoRef?: React.RefObject<HTMLVideoElement | null>;
   unmuteLabel?: string;
   muteLabel?: string;
+  index?: number;
 }) {
   const [src, setSrc] = useState(thumb || fallback || "");
   const [failed, setFailed] = useState(false);
@@ -269,6 +271,11 @@ function CandThumb({
         ...(isFullscreenLoading ? { overflow: "visible", zIndex: 9998 } : {}),
       }}
     >
+      {typeof index === "number" ? (
+        <span className="cand-index" aria-hidden="true">
+          {String(index + 1).padStart(2, "0")}
+        </span>
+      ) : null}
       {src && !failed ? (
         <img
           src={src}
@@ -2438,6 +2445,7 @@ export default function SearchTest({
             <section aria-label={ui.search.resultsLabel} data-results="search" style={{ marginTop: 26, opacity: searching ? 0.5 : 1 }}>
               <div className="result-head">
                 <h2 className="result-count">
+                  <span className="result-dot" aria-hidden="true" />
                   <span>
                     <span className="result-label">{ui.search.resultsWord}</span>{" "}
                     <span className="result-num">{cands.length}</span> Video
@@ -2469,7 +2477,7 @@ export default function SearchTest({
                 ref={deckRef}
                 className={view === "grid" ? "cand-deck is-grid" : "cand-deck"}
               >
-              {cands.slice(0, candLimit).map((c) => {
+              {cands.slice(0, candLimit).map((c, idx) => {
                 const miss = missTag(c.url);
                 const isGrid = view === "grid";
                 const cls = [isGrid ? "cand-tile" : "cand-row", c.url === lastUrl ? "is-last" : "", miss ? "is-missing" : ""]
@@ -2513,6 +2521,7 @@ export default function SearchTest({
                       videoRef={videoRef}
                       unmuteLabel={ui.search.unmuteVideo}
                       muteLabel={ui.search.muteVideo}
+                      index={idx}
                     />
                     <span className="cand-body">
                       <span className="cand-name">

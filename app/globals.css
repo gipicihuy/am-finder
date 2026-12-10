@@ -2194,51 +2194,80 @@ html[data-theme="light"] .state-miss-icon {
 
 .result-count {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  align-items: center;
+  gap: 9px;
   margin: 0;
-  font-size: 15px;
-  font-weight: 400;
+  font-size: 16px;
+  font-weight: 600;
   line-height: 1.2;
+  color: var(--foreground);
+}
+
+.result-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .result-label {
-  color: var(--muted);
+  color: var(--foreground);
 }
 .result-num {
-  font-weight: 600;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: var(--accent);
 }
 
 /* Jumlah video dan toggle tampilan dalam satu bar. */
 .result-head {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 0 0 12px;
-  padding: 4px 4px 4px 14px;
-  border-radius: 8px;
-  background: var(--surface);
+  margin: 0 0 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.result-head::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 40px;
+  height: 2px;
+  background: var(--accent);
 }
 
 .view-toggle {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
 }
 
 .view-toggle-btn {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 36px;
+  width: 36px;
+  height: 32px;
   padding: 0;
   border: none;
-  border-radius: 6px;
-  background: none;
+  border-radius: 7px;
+  background: transparent;
   color: var(--muted);
   cursor: pointer;
   transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+.view-toggle-btn svg {
+  width: 17px;
+  height: 17px;
 }
 
 .view-toggle-btn:hover {
@@ -2246,8 +2275,8 @@ html[data-theme="light"] .state-miss-icon {
 }
 
 .view-toggle-btn[aria-pressed="true"] {
-  background: var(--surface-2);
-  color: var(--accent);
+  background: var(--accent);
+  color: #04140b;
 }
 
 .view-toggle-btn:focus-visible {
@@ -6294,6 +6323,35 @@ html[data-theme="light"] .notice-icon {
   border-radius: 0;
 }
 
+[data-results="search"] .cand-thumb:not(.is-grid) {
+  width: 56px;
+  height: 76px;
+  border-radius: 7px;
+}
+
+[data-results="search"] .cand-thumb.is-grid {
+  aspect-ratio: 9 / 12;
+}
+
+.cand-index {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: rgba(15, 15, 16, 0.78);
+  color: #f2f2f3;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
 .cand-name {
   display: flex;
   align-items: center;
@@ -6421,7 +6479,7 @@ html[data-theme="light"] .notice-icon {
 .cand-tile {
   display: block;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--surface);
   transition: background-color 0.15s ease;
 }
@@ -6432,11 +6490,12 @@ html[data-theme="light"] .notice-icon {
 }
 
 .cand-tile .cand-name {
-  font-size: 16px;
+  font-size: 15px;
 }
 
 .cand-tile .cand-desc {
   font-size: 12px;
+  margin-top: 2px;
 }
 
 .cand-tile.is-last {
