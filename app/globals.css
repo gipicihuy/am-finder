@@ -3204,20 +3204,30 @@ html[data-theme="light"] .state-miss-icon {
   pointer-events: none;
 }
 
-/* mode tabs (Home: URL Video / Cari Preset) */
+/* mode tabs (Home: URL Video / Cari Preset) — iOS-style Liquid Glass */
 .mode-tabs {
   --seg-gap: 4px;
-  --seg-pad: 6px;
-  --seg-bg: rgba(23, 23, 26, 0.6);
-  --seg-border: rgba(255, 255, 255, 0.08);
-  --seg-hi: rgba(255, 255, 255, 0.06);
-  --seg-pill-top: rgba(255, 255, 255, 0.16);
-  --seg-pill-bottom: rgba(255, 255, 255, 0.06);
-  --seg-pill-border: rgba(255, 255, 255, 0.16);
-  --seg-pill-hi: rgba(255, 255, 255, 0.24);
-  --seg-pill-shadow: rgba(0, 0, 0, 0.42);
-  --seg-sheen: rgba(255, 255, 255, 0.28);
-  --seg-caustic: rgba(5, 250, 168, 0.14);
+  --seg-pad: 5px;
+  --seg-bg: rgba(255, 255, 255, 0.045);
+  --seg-border: rgba(255, 255, 255, 0.14);
+  --seg-hi: rgba(255, 255, 255, 0.22);
+  --seg-pill-bg: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.06) 46%,
+    rgba(5, 250, 168, 0.1) 100%
+  );
+  --seg-pill-rim: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.14) 36%,
+    rgba(255, 255, 255, 0.05) 64%,
+    rgba(5, 250, 168, 0.48) 100%
+  );
+  --seg-pill-hi: rgba(255, 255, 255, 0.45);
+  --seg-pill-shadow: rgba(0, 0, 0, 0.24);
+  --seg-sheen: rgba(255, 255, 255, 0.52);
+  --seg-caustic: rgba(5, 250, 168, 0.2);
   position: relative;
   display: flex;
   width: fit-content;
@@ -3226,29 +3236,42 @@ html[data-theme="light"] .state-miss-icon {
   padding: var(--seg-pad);
   margin: 0 0 16px;
   border: 1px solid var(--seg-border);
-  border-radius: 16px;
+  border-radius: 999px;
   background: var(--seg-bg);
   overflow: hidden;
   isolation: isolate;
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
-  -webkit-backdrop-filter: blur(10px) saturate(1.3);
-  backdrop-filter: blur(10px) saturate(1.3);
-  box-shadow: inset 0 1px 0 var(--seg-hi);
+  -webkit-backdrop-filter: blur(20px) saturate(1.7);
+  backdrop-filter: blur(20px) saturate(1.7);
+  box-shadow:
+    inset 0 1px 1px var(--seg-hi),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.04),
+    0 4px 20px rgba(0, 0, 0, 0.22);
 }
 
 html[data-theme="light"] .mode-tabs {
-  --seg-bg: rgba(255, 255, 255, 0.55);
-  --seg-border: rgba(0, 0, 0, 0.09);
-  --seg-hi: rgba(255, 255, 255, 0.7);
-  --seg-pill-top: rgba(255, 255, 255, 0.94);
-  --seg-pill-bottom: rgba(255, 255, 255, 0.76);
-  --seg-pill-border: rgba(0, 0, 0, 0.11);
+  --seg-bg: rgba(255, 255, 255, 0.36);
+  --seg-border: rgba(255, 255, 255, 0.65);
+  --seg-hi: rgba(255, 255, 255, 0.95);
+  --seg-pill-bg: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(255, 255, 255, 0.38) 52%,
+    rgba(5, 250, 168, 0.16) 100%
+  );
+  --seg-pill-rim: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 1) 0%,
+    rgba(255, 255, 255, 0.35) 40%,
+    rgba(0, 0, 0, 0.06) 70%,
+    rgba(4, 180, 120, 0.45) 100%
+  );
   --seg-pill-hi: rgba(255, 255, 255, 1);
-  --seg-pill-shadow: rgba(0, 0, 0, 0.14);
-  --seg-sheen: rgba(255, 255, 255, 0.85);
-  --seg-caustic: rgba(5, 250, 168, 0.16);
+  --seg-pill-shadow: rgba(15, 23, 42, 0.1);
+  --seg-sheen: rgba(255, 255, 255, 0.95);
+  --seg-caustic: rgba(5, 250, 168, 0.22);
 }
 
 .mode-tab-glass {
@@ -3260,20 +3283,21 @@ html[data-theme="light"] .mode-tabs {
   width: var(--seg-w, 0px);
   opacity: 0;
   overflow: hidden;
-  border: 1px solid var(--seg-pill-border);
-  border-radius: 12px;
-  background: linear-gradient(180deg, var(--seg-pill-top), var(--seg-pill-bottom));
+  border-radius: 999px;
+  background: var(--seg-pill-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.85) brightness(1.12);
+  backdrop-filter: blur(18px) saturate(1.85) brightness(1.12);
   box-shadow:
-    inset 0 1px 0 var(--seg-pill-hi),
-    0 2px 8px var(--seg-pill-shadow);
+    inset 0 1.5px 2px var(--seg-pill-hi),
+    inset 0 -1px 2px rgba(255, 255, 255, 0.1),
+    0 4px 16px var(--seg-pill-shadow);
   transform-origin: center center;
   transform: translate3d(var(--seg-x, 0px), 0, 0) scale(var(--seg-sx, 1), var(--seg-sy, 1))
     skewX(var(--seg-skew, 0deg));
   transition:
-    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    width 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 0.2s ease,
-    border-color 0.2s ease;
+    transform 0.32s cubic-bezier(0.32, 1.12, 0.45, 1),
+    width 0.32s cubic-bezier(0.32, 1.12, 0.45, 1),
+    box-shadow 0.2s ease;
   will-change: transform, width;
   pointer-events: none;
 }
@@ -3284,45 +3308,52 @@ html[data-theme="light"] .mode-tabs {
 
 .mode-tabs[data-dragging="1"] .mode-tab-glass {
   transition: none;
+  -webkit-backdrop-filter: blur(22px) saturate(2.1) brightness(1.18);
+  backdrop-filter: blur(22px) saturate(2.1) brightness(1.18);
   box-shadow:
-    inset 0 1.5px 0 var(--seg-pill-hi),
-    0 6px 18px var(--seg-pill-shadow);
+    inset 0 2px 3px var(--seg-pill-hi),
+    inset 0 -1px 3px rgba(5, 250, 168, 0.18),
+    0 8px 24px var(--seg-pill-shadow);
 }
 
 .mode-tabs[data-pressed="1"]:not([data-dragging="1"]) .mode-tab-glass {
-  transform: translate3d(var(--seg-x, 0px), 0, 0) scale(0.985, 0.975);
+  transform: translate3d(var(--seg-x, 0px), 0, 0) scale(1.02, 0.985);
 }
 
 .mode-tab-glass-refract {
   position: absolute;
-  inset: -6px;
+  inset: -8px;
   border-radius: inherit;
-  -webkit-backdrop-filter: blur(12px) saturate(1.45);
-  backdrop-filter: blur(12px) saturate(1.45);
-  background: radial-gradient(
-    120% 90% at 50% 0%,
-    var(--seg-caustic),
-    transparent 65%
-  );
-  opacity: 0.65;
+  background:
+    radial-gradient(
+      90% 80% at 18% 15%,
+      rgba(255, 255, 255, 0.24),
+      transparent 58%
+    ),
+    radial-gradient(
+      85% 90% at 85% 90%,
+      var(--seg-caustic),
+      transparent 62%
+    );
+  opacity: 0.78;
   transition: opacity 0.2s ease;
 }
 
 .mode-tabs[data-dragging="1"] .mode-tab-glass-refract {
   filter: url(#mode-tab-liquid-glass);
-  opacity: 0.95;
+  opacity: 1;
 }
 
 .mode-tab-glass-sheen {
   position: absolute;
-  inset: -25%;
+  inset: -30%;
   background: radial-gradient(
-    55% 65% at 50% 25%,
+    46% 52% at 50% 18%,
     var(--seg-sheen) 0%,
-    rgba(255, 255, 255, 0.08) 42%,
-    transparent 74%
+    rgba(255, 255, 255, 0.12) 40%,
+    transparent 72%
   );
-  opacity: 0.55;
+  opacity: 0.68;
   transform: translate3d(var(--seg-sheen-x, 0px), var(--seg-sheen-y, 0px), 0);
   transition: opacity 0.2s ease;
   will-change: transform;
@@ -3330,25 +3361,31 @@ html[data-theme="light"] .mode-tabs {
 
 .mode-tabs[data-dragging="1"] .mode-tab-glass-sheen,
 .mode-tabs[data-pressed="1"] .mode-tab-glass-sheen {
-  opacity: 0.92;
+  opacity: 1;
 }
 
 .mode-tab-glass-rim {
   position: absolute;
   inset: 0;
+  padding: 1px;
   border-radius: inherit;
-  box-shadow:
-    inset 0 1px 1px var(--seg-pill-hi),
-    inset 0 -1px 2px rgba(0, 0, 0, 0.14);
+  background: var(--seg-pill-rim);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
   pointer-events: none;
 }
 
 .mode-tabs:not([data-ready]) .mode-tab[aria-selected="true"] {
-  border: 1px solid var(--seg-pill-border);
-  background: linear-gradient(180deg, var(--seg-pill-top), var(--seg-pill-bottom));
+  background: var(--seg-pill-bg);
   box-shadow:
-    inset 0 1px 0 var(--seg-pill-hi),
-    0 2px 8px var(--seg-pill-shadow);
+    inset 0 1.5px 2px var(--seg-pill-hi),
+    0 4px 16px var(--seg-pill-shadow);
 }
 
 .mode-tab {
@@ -3359,9 +3396,9 @@ html[data-theme="light"] .mode-tabs {
   justify-content: flex-start;
   gap: 8px;
   min-height: 44px;
-  padding: 0 16px 0 14px;
+  padding: 0 18px 0 15px;
   border: none;
-  border-radius: 12px;
+  border-radius: 999px;
   background: none;
   color: var(--muted);
   font: inherit;
