@@ -8,6 +8,7 @@ import BrandScan from "./BrandScan";
 import { FoundToast } from "@/components/FoundToast";
 import { NoticeModal } from "@/components/NoticeModal";
 import { GridIcon, ListIcon, SectionOrnament } from "@/components/Ornament";
+import { LiquidGlassDefs, LiquidGlassPill, useLiquidGlassTabs } from "@/components/LiquidGlassTabs";
 
 const VIEW_KEY = "amfinder:view";
 const STATE_KEY = "amfinder:search-state";
@@ -472,6 +473,14 @@ export default function SearchTest({
   const [candLimit, setCandLimit] = useState(3);
   const [missNotice, setMissNotice] = useState<{ title: string; text: string } | null>(null);
   const [view, setView] = useState<"list" | "grid">("list");
+  const { containerRef: viewToggleRef, containerProps: viewToggleProps } = useLiquidGlassTabs<"list" | "grid">({
+    value: view,
+    options: ["list", "grid"],
+    itemSelector: ".view-toggle-btn",
+    activeSelector: '[aria-pressed="true"]',
+    onChange: (next) => toggleView(next),
+    deps: [cands.length > 0, searching],
+  });
   const [lastUrl, setLastUrl] = useState("");
   const cardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const deckRef = useRef<HTMLDivElement | null>(null);
@@ -2452,7 +2461,15 @@ export default function SearchTest({
                   </span>
                   {searchDuration ? <span className="result-time">{searchDuration}</span> : null}
                 </h2>
-                <div className="view-toggle" role="group" aria-label={ui.search.viewMode}>
+                {!embedded ? <LiquidGlassDefs /> : null}
+                <div
+                  ref={viewToggleRef}
+                  className="view-toggle"
+                  role="group"
+                  aria-label={ui.search.viewMode}
+                  {...viewToggleProps}
+                >
+                  <LiquidGlassPill />
                   <button
                     type="button"
                     className="view-toggle-btn"
