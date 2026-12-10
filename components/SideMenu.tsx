@@ -13,8 +13,12 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-function isFinderPath(pathname: string): boolean {
-  return pathname === "/" || pathname === "/search" || pathname.startsWith("/preset");
+function isUrlPath(pathname: string): boolean {
+  return pathname === "/" || pathname.startsWith("/preset");
+}
+
+function isSearchPath(pathname: string): boolean {
+  return pathname === "/search";
 }
 
 function isHistoryPath(pathname: string): boolean {
@@ -37,6 +41,15 @@ function CloseIcon() {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" focusable="false">
       <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  );
+}
+
+function LinkIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
     </svg>
   );
 }
@@ -227,7 +240,8 @@ export function SideMenu() {
 
   const [donate, whatsapp] = ui.footer.columns[0].items;
   const legal = ui.footer.columns[1].items;
-  const finderActive = isFinderPath(pathname);
+  const urlActive = isUrlPath(pathname);
+  const searchActive = isSearchPath(pathname);
   const historyActive = isHistoryPath(pathname);
   const dismiss = () => closeMenu(false);
 
@@ -237,7 +251,8 @@ export function SideMenu() {
         key: "presets",
         label: ui.menu.groups.presets,
         children: [
-          { value: "find", label: ui.menu.items.find, href: "/", icon: <SearchIcon /> },
+          { value: "url", label: ui.menu.items.viaUrl, href: "/", icon: <LinkIcon /> },
+          { value: "search", label: ui.menu.items.find, href: "/search", icon: <SearchIcon /> },
           { value: "history", label: ui.menu.items.history, href: "/history", icon: <ClockIcon /> },
         ],
       },
@@ -272,11 +287,13 @@ export function SideMenu() {
     return list;
   }, [ui, showApk, whatsapp.href, donate.href, legal]);
 
-  const activeValue = finderActive
-    ? "find"
-    : historyActive
-      ? "history"
-      : legal.find((item) => item.href === pathname)?.href ?? "";
+  const activeValue = urlActive
+    ? "url"
+    : searchActive
+      ? "search"
+      : historyActive
+        ? "history"
+        : legal.find((item) => item.href === pathname)?.href ?? "";
 
   const activeSectionIdx = sections.findIndex((s) => s.children.some((kid) => kid.value === activeValue));
   const activeSectionKey = activeSectionIdx >= 0 ? sections[activeSectionIdx].key : "";

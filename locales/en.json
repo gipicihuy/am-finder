@@ -25,15 +25,16 @@
     "close": "Close menu",
     "comingSoon": "Coming soon",
     "groups": {
-      "presets": "Presets",
+      "presets": "Search",
       "app": "App",
       "support": "Support",
       "info": "Information"
     },
     "items": {
+      "viaUrl": "Via URL",
       "find": "Find Presets",
       "history": "History",
-      "apk": "Download Android App",
+      "apk": "Download APK",
       "whatsapp": "WhatsApp Channel",
       "donate": "Donate",
       "legal": "Legal"

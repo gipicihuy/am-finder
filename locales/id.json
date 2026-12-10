@@ -25,15 +25,16 @@
     "close": "Tutup menu",
     "comingSoon": "Segera hadir",
     "groups": {
-      "presets": "Preset",
+      "presets": "Pencarian",
       "app": "Aplikasi",
       "support": "Dukungan",
       "info": "Informasi"
     },
     "items": {
+      "viaUrl": "Via URL",
       "find": "Cari Preset",
       "history": "Histori",
-      "apk": "Unduh Aplikasi Android",
+      "apk": "Unduh APK",
       "whatsapp": "Saluran WhatsApp",
       "donate": "Donasi",
       "legal": "Legal"
