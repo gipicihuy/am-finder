@@ -3208,17 +3208,29 @@ html[data-theme="light"] .state-miss-icon {
 .mode-tabs {
   --seg-gap: 4px;
   --seg-pad: 4px;
-  --seg-bg: rgba(255, 255, 255, 0.04);
-  --seg-border: rgba(255, 255, 255, 0.14);
-  --seg-pill-bg: rgba(255, 255, 255, 0.08);
-  --seg-pill-rim: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.58) 0%,
-    rgba(255, 255, 255, 0.16) 45%,
-    rgba(255, 255, 255, 0.08) 70%,
-    rgba(255, 255, 255, 0.36) 100%
+  --seg-bg: rgba(255, 255, 255, 0.03);
+  --seg-border: rgba(255, 255, 255, 0.16);
+  --seg-hi: rgba(255, 255, 255, 0.25);
+  --seg-pill-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.26) 0%,
+    rgba(255, 255, 255, 0.05) 34%,
+    rgba(255, 255, 255, 0.015) 68%,
+    rgba(255, 255, 255, 0.11) 100%
   );
-  --seg-sheen: rgba(255, 255, 255, 0.28);
+  --seg-pill-rim: conic-gradient(
+    from 140deg at 50% 50%,
+    rgba(255, 255, 255, 0.92) 0deg,
+    rgba(165, 243, 252, 0.55) 55deg,
+    rgba(255, 255, 255, 0.1) 125deg,
+    rgba(5, 250, 168, 0.45) 205deg,
+    rgba(255, 255, 255, 0.16) 275deg,
+    rgba(255, 255, 255, 0.92) 360deg
+  );
+  --seg-pill-hi: rgba(255, 255, 255, 0.85);
+  --seg-pill-shadow: rgba(0, 0, 0, 0.35);
+  --seg-sheen: rgba(255, 255, 255, 0.65);
+  --seg-caustic: rgba(5, 250, 168, 0.22);
   position: relative;
   display: flex;
   width: fit-content;
@@ -3234,53 +3246,41 @@ html[data-theme="light"] .state-miss-icon {
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
-  -webkit-backdrop-filter: blur(12px) saturate(1.4);
-  backdrop-filter: blur(12px) saturate(1.4);
+  -webkit-backdrop-filter: blur(8px) saturate(1.4);
+  backdrop-filter: blur(8px) saturate(1.4);
+  box-shadow:
+    inset 0 1px 0 var(--seg-hi),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+    0 2px 12px rgba(0, 0, 0, 0.2);
 }
 
 html[data-theme="light"] .mode-tabs {
-  --seg-bg: rgba(255, 255, 255, 0.32);
-  --seg-border: rgba(0, 0, 0, 0.09);
-  --seg-pill-bg: rgba(255, 255, 255, 0.48);
-  --seg-pill-rim: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.95) 0%,
-    rgba(255, 255, 255, 0.35) 50%,
-    rgba(0, 0, 0, 0.06) 80%,
-    rgba(255, 255, 255, 0.8) 100%
+  --seg-bg: rgba(15, 23, 42, 0.055);
+  --seg-border: rgba(15, 23, 42, 0.1);
+  --seg-hi: rgba(255, 255, 255, 0.85);
+  --seg-pill-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 255, 255, 0.48) 38%,
+    rgba(255, 255, 255, 0.28) 72%,
+    rgba(255, 255, 255, 0.78) 100%
   );
-  --seg-sheen: rgba(255, 255, 255, 0.72);
-}
-
-.mode-tabs-backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(60% 140% at 18% 50%, rgba(5, 250, 168, 0.14), transparent 65%),
-    radial-gradient(55% 140% at 82% 50%, rgba(56, 189, 248, 0.13), transparent 65%),
-    repeating-linear-gradient(
-      115deg,
-      rgba(255, 255, 255, 0.03) 0px,
-      rgba(255, 255, 255, 0.03) 1px,
-      transparent 1px,
-      transparent 14px
-    );
-  opacity: 0.9;
-}
-
-html[data-theme="light"] .mode-tabs-backdrop {
-  background:
-    radial-gradient(60% 140% at 18% 50%, rgba(5, 250, 168, 0.18), transparent 65%),
-    radial-gradient(55% 140% at 82% 50%, rgba(56, 189, 248, 0.16), transparent 65%),
-    repeating-linear-gradient(
-      115deg,
-      rgba(0, 0, 0, 0.03) 0px,
-      rgba(0, 0, 0, 0.03) 1px,
-      transparent 1px,
-      transparent 14px
-    );
+  --seg-pill-rim: conic-gradient(
+    from 140deg at 50% 50%,
+    rgba(255, 255, 255, 1) 0deg,
+    rgba(56, 189, 248, 0.45) 55deg,
+    rgba(15, 23, 42, 0.12) 130deg,
+    rgba(4, 180, 120, 0.42) 205deg,
+    rgba(15, 23, 42, 0.08) 280deg,
+    rgba(255, 255, 255, 1) 360deg
+  );
+  --seg-pill-hi: rgba(255, 255, 255, 1);
+  --seg-pill-shadow: rgba(15, 23, 42, 0.12);
+  --seg-sheen: rgba(255, 255, 255, 1);
+  --seg-caustic: rgba(4, 180, 120, 0.18);
+  box-shadow:
+    inset 0 1px 2px rgba(15, 23, 42, 0.06),
+    0 1px 0 var(--seg-hi);
 }
 
 .mode-tab-glass {
@@ -3294,9 +3294,14 @@ html[data-theme="light"] .mode-tabs-backdrop {
   overflow: hidden;
   border-radius: 999px;
   background: var(--seg-pill-bg);
-  -webkit-backdrop-filter: blur(2px) saturate(1.75) brightness(1.16);
-  backdrop-filter: blur(2px) saturate(1.75) brightness(1.16);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+  -webkit-backdrop-filter: blur(3px) saturate(1.8) contrast(1.08) brightness(1.18);
+  backdrop-filter: blur(3px) saturate(1.8) contrast(1.08) brightness(1.18);
+  box-shadow:
+    inset 0 1.5px 1px var(--seg-pill-hi),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.24),
+    inset 1.5px 0 3px rgba(165, 243, 252, 0.18),
+    inset -1.5px 0 3px rgba(5, 250, 168, 0.18),
+    0 6px 18px var(--seg-pill-shadow);
   transform-origin: center center;
   transform: translate3d(var(--seg-x, 0px), 0, 0) scale(var(--seg-sx, 1), var(--seg-sy, 1))
     skewX(var(--seg-skew, 0deg));
@@ -3314,9 +3319,14 @@ html[data-theme="light"] .mode-tabs-backdrop {
 
 .mode-tabs[data-dragging="1"] .mode-tab-glass {
   transition: none;
-  -webkit-backdrop-filter: blur(3px) saturate(2) brightness(1.22);
-  backdrop-filter: blur(3px) saturate(2) brightness(1.22);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+  -webkit-backdrop-filter: blur(4px) saturate(2.1) contrast(1.12) brightness(1.24);
+  backdrop-filter: blur(4px) saturate(2.1) contrast(1.12) brightness(1.24);
+  box-shadow:
+    inset 0 2px 1.5px var(--seg-pill-hi),
+    inset 0 -2px 3px rgba(255, 255, 255, 0.32),
+    inset 2px 0 4px rgba(165, 243, 252, 0.28),
+    inset -2px 0 4px rgba(5, 250, 168, 0.28),
+    0 10px 26px var(--seg-pill-shadow);
 }
 
 .mode-tabs[data-pressed="1"]:not([data-dragging="1"]) .mode-tab-glass {
@@ -3328,14 +3338,18 @@ html[data-theme="light"] .mode-tabs-backdrop {
   inset: -6px;
   border-radius: inherit;
   filter: url(#mode-tab-liquid-glass);
-  -webkit-backdrop-filter: blur(1px) contrast(1.06);
-  backdrop-filter: blur(1px) contrast(1.06);
-  background: radial-gradient(
-    80% 70% at 30% 25%,
-    rgba(255, 255, 255, 0.12),
-    transparent 65%
-  );
-  opacity: 0.85;
+  background:
+    radial-gradient(
+      75% 42% at 50% 6%,
+      rgba(255, 255, 255, 0.38),
+      transparent 72%
+    ),
+    radial-gradient(
+      70% 48% at 80% 94%,
+      var(--seg-caustic),
+      transparent 68%
+    );
+  opacity: 0.72;
   transition: opacity 0.2s ease;
 }
 
@@ -3347,12 +3361,12 @@ html[data-theme="light"] .mode-tabs-backdrop {
   position: absolute;
   inset: -25%;
   background: radial-gradient(
-    45% 45% at 50% 20%,
+    42% 38% at 50% 14%,
     var(--seg-sheen) 0%,
-    rgba(255, 255, 255, 0.06) 45%,
-    transparent 70%
+    rgba(255, 255, 255, 0.14) 38%,
+    transparent 68%
   );
-  opacity: 0.55;
+  opacity: 0.78;
   transform: translate3d(var(--seg-sheen-x, 0px), var(--seg-sheen-y, 0px), 0);
   transition: opacity 0.2s ease;
   will-change: transform;
@@ -3360,13 +3374,13 @@ html[data-theme="light"] .mode-tabs-backdrop {
 
 .mode-tabs[data-dragging="1"] .mode-tab-glass-sheen,
 .mode-tabs[data-pressed="1"] .mode-tab-glass-sheen {
-  opacity: 0.9;
+  opacity: 1;
 }
 
 .mode-tab-glass-rim {
   position: absolute;
   inset: 0;
-  padding: 1px;
+  padding: 1.25px;
   border-radius: inherit;
   background: var(--seg-pill-rim);
   -webkit-mask:
