@@ -243,6 +243,7 @@ export function useLiquidGlassTabs<T extends string>({
     const tab1 = items[1];
     const active = el.querySelector<HTMLElement>(latestRef.current.activeSelector);
     if (!tab0 || !tab1 || !active) return;
+    if (!active.contains(e.target as Node)) return;
 
     winCleanupRef.current?.();
     winCleanupRef.current = null;
