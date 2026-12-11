@@ -164,6 +164,7 @@ export function DemoBottomNavView() {
     barShift: 0,
     barVel: 0,
     barTarget: 0,
+    pinned: 0,
     sheenX: 0,
     sheenY: 0,
     rafId: 0,
@@ -266,10 +267,10 @@ export function DemoBottomNavView() {
           Math.max(0.8, 1 + 0.19 * stretch * (1 - squash) - 0.19 * squash),
         );
 
-        // Spring deformasi lambat dengan overshoot (volume-preserving).
+        // Spring deformasi: cepat menuju target tapi sedikit overshoot saja.
         const sdt = Math.min(1.6, dt);
-        d.svx += (targetSx - d.sx) * 0.14 * sdt;
-        d.svx *= Math.pow(0.88, sdt);
+        d.svx += (targetSx - d.sx) * 0.2 * sdt;
+        d.svx *= Math.pow(0.78, sdt);
         d.sx += d.svx * sdt;
         d.sx = Math.max(0.79, Math.min(1.2, d.sx));
         d.sy = 1 - (d.sx - 1) * 0.45;
@@ -361,8 +362,8 @@ export function DemoBottomNavView() {
         d.currentW += d.vw * dt;
 
         const sdt = Math.min(1.6, dt);
-        d.svx += (1 - d.sx) * 0.16 * sdt;
-        d.svx *= Math.pow(0.88, sdt);
+        d.svx += (1 - d.sx) * 0.18 * sdt;
+        d.svx *= Math.pow(0.78, sdt);
         d.sx += d.svx * sdt;
         d.sy = 1 - (d.sx - 1) * 0.45;
         d.barVel += (0 - d.barShift) * 0.2 * sdt;
@@ -478,6 +479,7 @@ export function DemoBottomNavView() {
     d.barShift = 0;
     d.barVel = 0;
     d.barTarget = 0;
+    d.pinned = 0;
     el.style.setProperty("--bar-shift", "0px");
     el.style.setProperty("--bar-stretch", "1");
     applyVars(el, d.currentX, d.currentW, 1, 1, 0, 0);
@@ -507,6 +509,19 @@ export function DemoBottomNavView() {
       }
 
       const now = performance.now();
+      const minX = d.rects[0].left;
+      const maxX = d.rects[d.rects.length - 1].left;
+      const rawX = d.baseX + dx;
+
+      // Dead zone: abaikan gerak mikro/jitter supaya kapsul tidak bergetar,
+      // terutama saat ditahan mentok di ujung kiri/kanan bar.
+      const pinnedNow =
+        rawX < minX - 0.5 ? -1 : rawX > maxX + 0.5 ? 1 : 0;
+      const deadZone = pinnedNow !== 0 ? 2.6 : 1.4;
+      const stepDx = ev.clientX - d.lastClientX;
+      if (Math.abs(stepDx) < deadZone) return;
+      d.pinned = pinnedNow;
+
       const dtMs = Math.max(8, now - d.lastTime);
       const instVx =
         ((ev.clientX - d.lastClientX) / PRESSED_BAR_SCALE / dtMs) * 16.667;
@@ -514,7 +529,7 @@ export function DemoBottomNavView() {
       d.vx = d.vx * 0.55 + instVx * 0.45;
       const dv = d.vx - prevSmooth;
       d.accel = d.accel * 0.55 + (dv / Math.max(0.5, dtMs / 16.667)) * 0.45;
-      if (prevSmooth * instVx < 0 && Math.abs(instVx) > 1.2) {
+      if (prevSmooth * instVx < 0 && Math.abs(instVx) > 2.6) {
         d.squashImpulse = Math.max(d.squashImpulse, 0.95);
       }
       d.lastMoveTime = now;
@@ -522,9 +537,6 @@ export function DemoBottomNavView() {
       d.lastClientX = ev.clientX;
       d.lastTime = now;
 
-      const minX = d.rects[0].left;
-      const maxX = d.rects[d.rects.length - 1].left;
-      const rawX = d.baseX + dx;
       const rubber = (over: number) => (over * 18) / (over + 30);
       let clampedX = rawX;
       if (rawX < minX) {
@@ -579,6 +591,7 @@ export function DemoBottomNavView() {
       d.targetX = best.left;
       d.targetW = best.width;
       d.barTarget = 0;
+      d.pinned = 0;
       d.moving = false;
       delete el.dataset.dragging;
       el.dataset.settling = "1";
