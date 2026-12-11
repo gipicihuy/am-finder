@@ -115,19 +115,15 @@ function applyVars(
   w: number,
   sx: number,
   sy: number,
-  skew: number,
   sheenX: number,
   sheenY: number,
-  hue = 0,
 ) {
   el.style.setProperty("--seg-x", `${x.toFixed(2)}px`);
   el.style.setProperty("--seg-w", `${w.toFixed(2)}px`);
   el.style.setProperty("--seg-sx", sx.toFixed(4));
   el.style.setProperty("--seg-sy", sy.toFixed(4));
-  el.style.setProperty("--seg-skew", `${skew.toFixed(2)}deg`);
   el.style.setProperty("--seg-sheen-x", `${sheenX.toFixed(2)}px`);
   el.style.setProperty("--seg-sheen-y", `${sheenY.toFixed(2)}px`);
-  el.style.setProperty("--seg-hue", `${hue.toFixed(1)}deg`);
 }
 
 export function DemoBottomNavView() {
@@ -160,10 +156,16 @@ export function DemoBottomNavView() {
     lastFrameTime: 0,
     sx: 1,
     sy: 1,
-    skew: 0,
+    svx: 0,
+    accel: 0,
+    squashImpulse: 0,
+    moving: false,
+    lastMoveTime: 0,
+    barShift: 0,
+    barVel: 0,
+    barTarget: 0,
     sheenX: 0,
     sheenY: 0,
-    hue: 0,
     rafId: 0,
     springing: false,
     tapping: false,
@@ -179,7 +181,7 @@ export function DemoBottomNavView() {
       if (dragRef.current.dragging || dragRef.current.springing) return;
       const btn = el.querySelector<HTMLElement>('[aria-selected="true"]');
       if (!btn) return;
-      applyVars(el, btn.offsetLeft, btn.offsetWidth, 1, 1, 0, 0, 0);
+      applyVars(el, btn.offsetLeft, btn.offsetWidth, 1, 1, 0, 0);
       el.dataset.ready = "1";
     };
     place();
@@ -239,16 +241,45 @@ export function DemoBottomNavView() {
       d.lastFrameTime = now;
 
       if (d.dragging) {
-        const follow = 1 - Math.pow(1 - 0.55, dt);
+        const follow = 1 - Math.pow(1 - 0.5, dt);
         const prevX = d.currentX;
         d.currentX += (d.targetX - d.currentX) * follow;
         d.currentW += (d.targetW - d.currentW) * follow;
         const moveVel = (d.currentX - prevX) / dt;
-        const speed = Math.abs(d.vx * 0.55 + moveVel * 0.45);
-        const jelly = Math.min(1, speed * 0.0065);
-        const targetSx = 1 - 0.13 * jelly;
-        const targetSy = 1 + 0.075 * jelly;
-        const targetSkew = Math.max(-3.4, Math.min(3.4, -d.vx * 0.09));
+        const speed = Math.abs(d.vx * 0.6 + moveVel * 0.4);
+
+        // Jari berhenti mendadak -> picu squash sekali.
+        if (now - d.lastMoveTime > 70 && d.moving) {
+          d.moving = false;
+          d.squashImpulse = Math.max(d.squashImpulse, 0.9);
+        }
+        d.squashImpulse *= Math.pow(0.86, dt);
+        d.accel *= Math.pow(0.85, dt);
+
+        const stretch = Math.min(1, Math.max(0, (speed - 1.1) / 12));
+        const squash = Math.min(
+          1,
+          Math.max(d.squashImpulse, Math.abs(d.accel) * 0.045),
+        );
+        const targetSx = Math.min(
+          1.18,
+          Math.max(0.8, 1 + 0.16 * stretch * (1 - squash) - 0.18 * squash),
+        );
+
+        // Spring deformasi dengan overshoot (volume-preserving).
+        const sdt = Math.min(1.6, dt);
+        d.svx += (targetSx - d.sx) * 0.28 * sdt;
+        d.svx *= Math.pow(0.8, sdt);
+        d.sx += d.svx * sdt;
+        d.sx = Math.max(0.76, Math.min(1.22, d.sx));
+        d.sy = 1 - (d.sx - 1) * 0.45;
+
+        // Bar ikut tertarik di ujung (rubber-band), membal saat dorongan lepas.
+        const barGoal = d.moving ? d.barTarget : 0;
+        d.barVel += (barGoal - d.barShift) * 0.26 * sdt;
+        d.barVel *= Math.pow(0.78, sdt);
+        d.barShift += d.barVel * sdt;
+        el.style.setProperty("--bar-shift", `${d.barShift.toFixed(2)}px`);
 
         const center = d.currentX + d.currentW / 2;
         let nearest = 0;
@@ -266,20 +297,16 @@ export function DemoBottomNavView() {
         const maxX = d.rects[d.rects.length - 1]?.left ?? 1;
         const span = Math.max(1, maxX - minX);
         const progress = Math.max(0, Math.min(1, (d.currentX - minX) / span));
-        const targetSheenX = (progress - 0.5) * 30 + Math.max(-20, Math.min(20, d.vx * 0.7));
+        const targetSheenX =
+          (progress - 0.5) * 30 + Math.max(-20, Math.min(20, d.vx * 0.7));
         const targetSheenY = Math.min(4, speed * 0.14);
-        const targetHue = progress * 220 + Math.max(-60, Math.min(60, d.vx * 8));
 
         const ease = 1 - Math.pow(1 - 0.34, dt);
-        d.sx += (targetSx - d.sx) * ease;
-        d.sy += (targetSy - d.sy) * ease;
-        d.skew += (targetSkew - d.skew) * ease;
         d.sheenX += (targetSheenX - d.sheenX) * ease;
         d.sheenY += (targetSheenY - d.sheenY) * ease;
-        d.hue += (targetHue - d.hue) * ease;
         d.vx *= Math.pow(0.86, dt);
 
-        applyVars(el, d.currentX, d.currentW, d.sx, d.sy, d.skew, d.sheenX, d.sheenY, d.hue);
+        applyVars(el, d.currentX, d.currentW, d.sx, d.sy, d.sheenX, d.sheenY);
         d.rafId = requestAnimationFrame(tick);
         return;
       }
@@ -301,13 +328,13 @@ export function DemoBottomNavView() {
         });
         markSwept(nearest);
 
-        applyVars(el, d.currentX, d.currentW, 1, 1, 0, 0, 0, 0);
+        applyVars(el, d.currentX, d.currentW, 1, 1, 0, 0);
 
         const done =
           Math.abs(d.targetX - d.currentX) < 0.5 &&
           Math.abs(d.targetW - d.currentW) < 0.5;
         if (done) {
-          applyVars(el, d.targetX, d.targetW, 1, 1, 0, 0, 0, 0);
+          applyVars(el, d.targetX, d.targetW, 1, 1, 0, 0);
           d.tapping = false;
           d.rafId = 0;
           markSwept(-1);
@@ -330,26 +357,39 @@ export function DemoBottomNavView() {
         d.currentX += d.vx * dt;
         d.currentW += d.vw * dt;
 
+        const sdt = Math.min(1.6, dt);
+        d.svx += (1 - d.sx) * 0.24 * sdt;
+        d.svx *= Math.pow(0.78, sdt);
+        d.sx += d.svx * sdt;
+        d.sy = 1 - (d.sx - 1) * 0.45;
+        d.barVel += (0 - d.barShift) * 0.26 * sdt;
+        d.barVel *= Math.pow(0.78, sdt);
+        d.barShift += d.barVel * sdt;
+        el.style.setProperty("--bar-shift", `${d.barShift.toFixed(2)}px`);
+
         const settle = 1 - Math.pow(1 - 0.25, dt);
-        const velStretch = Math.min(0.04, Math.abs(d.vx) * 0.002);
-        d.sx += (1 + velStretch - d.sx) * settle;
-        d.sy += (1 - velStretch * 0.5 - d.sy) * settle;
-        d.skew += (Math.max(-2.2, Math.min(2.2, -d.vx * 0.08)) - d.skew) * settle;
         d.sheenX += (0 - d.sheenX) * settle;
         d.sheenY += (0 - d.sheenY) * settle;
-        d.hue += (0 - d.hue) * settle;
 
-        applyVars(el, d.currentX, d.currentW, d.sx, d.sy, d.skew, d.sheenX, d.sheenY, d.hue);
+        applyVars(el, d.currentX, d.currentW, d.sx, d.sy, d.sheenX, d.sheenY);
 
         const done =
           Math.abs(d.targetX - d.currentX) < 0.15 &&
           Math.abs(d.targetW - d.currentW) < 0.15 &&
           Math.abs(d.vx) < 0.06 &&
-          Math.abs(d.sx - 1) < 0.002 &&
-          Math.abs(d.skew) < 0.05;
+          Math.abs(d.sx - 1) < 0.01 &&
+          Math.abs(d.svx) < 0.02 &&
+          Math.abs(d.barShift) < 0.15 &&
+          Math.abs(d.barVel) < 0.15;
 
         if (done) {
-          applyVars(el, d.targetX, d.targetW, 1, 1, 0, 0, 0);
+          applyVars(el, d.targetX, d.targetW, 1, 1, 0, 0);
+          el.style.setProperty("--bar-shift", "0px");
+          d.barShift = 0;
+          d.barVel = 0;
+          d.sx = 1;
+          d.sy = 1;
+          d.svx = 0;
           d.springing = false;
           d.rafId = 0;
           markUnder(-1);
@@ -420,7 +460,18 @@ export function DemoBottomNavView() {
     d.targetW = d.currentW;
     d.vx = 0;
     d.vw = 0;
-    d.hue = 0;
+    d.svx = 0;
+    d.sx = 1;
+    d.sy = 1;
+    d.accel = 0;
+    d.squashImpulse = 0;
+    d.moving = false;
+    d.lastMoveTime = 0;
+    d.barShift = 0;
+    d.barVel = 0;
+    d.barTarget = 0;
+    el.style.setProperty("--bar-shift", "0px");
+    applyVars(el, d.currentX, d.currentW, 1, 1, 0, 0);
     el.dataset.ready = "1";
     el.dataset.pressed = "1";
 
@@ -440,6 +491,9 @@ export function DemoBottomNavView() {
         if (Math.abs(dx) < 6) return;
         d.dragging = true;
         d.suppressClick = true;
+        d.squashImpulse = 1;
+        d.moving = true;
+        d.lastMoveTime = performance.now();
         el.dataset.dragging = "1";
       }
 
@@ -447,7 +501,15 @@ export function DemoBottomNavView() {
       const dtMs = Math.max(8, now - d.lastTime);
       const instVx =
         ((ev.clientX - d.lastClientX) / PRESSED_BAR_SCALE / dtMs) * 16.667;
+      const prevSmooth = d.vx;
       d.vx = d.vx * 0.55 + instVx * 0.45;
+      const dv = d.vx - prevSmooth;
+      d.accel = d.accel * 0.55 + (dv / Math.max(0.5, dtMs / 16.667)) * 0.45;
+      if (prevSmooth * instVx < 0 && Math.abs(instVx) > 1.2) {
+        d.squashImpulse = Math.max(d.squashImpulse, 0.95);
+      }
+      d.lastMoveTime = now;
+      d.moving = true;
       d.lastClientX = ev.clientX;
       d.lastTime = now;
 
@@ -456,8 +518,15 @@ export function DemoBottomNavView() {
       const rawX = d.baseX + dx;
       const rubber = (over: number) => (over * 18) / (over + 30);
       let clampedX = rawX;
-      if (rawX < minX) clampedX = minX - rubber(minX - rawX);
-      else if (rawX > maxX) clampedX = maxX + rubber(rawX - maxX);
+      if (rawX < minX) {
+        clampedX = minX - rubber(minX - rawX);
+        d.barTarget = -Math.min(10, (minX - rawX) * 0.45);
+      } else if (rawX > maxX) {
+        clampedX = maxX + rubber(rawX - maxX);
+        d.barTarget = Math.min(10, (rawX - maxX) * 0.45);
+      } else {
+        d.barTarget = 0;
+      }
 
       let targetW = d.rects[0].width;
       for (let i = 0; i < d.rects.length - 1; i++) {
@@ -500,6 +569,8 @@ export function DemoBottomNavView() {
 
       d.targetX = best.left;
       d.targetW = best.width;
+      d.barTarget = 0;
+      d.moving = false;
       delete el.dataset.dragging;
       el.dataset.settling = "1";
       markUnder(-1);
@@ -586,12 +657,19 @@ export function DemoBottomNavView() {
     d.targetW = targetRect.width;
     d.vx = 0;
     d.vw = 0;
+    d.svx = 0;
     d.sx = 1;
     d.sy = 1;
-    d.skew = 0;
+    d.accel = 0;
+    d.squashImpulse = 0;
+    d.moving = false;
+    d.lastMoveTime = 0;
+    d.barShift = 0;
+    d.barVel = 0;
+    d.barTarget = 0;
     d.sheenX = 0;
     d.sheenY = 0;
-    d.hue = 0;
+    el.style.setProperty("--bar-shift", "0px");
 
     delete el.dataset.dragging;
     delete el.dataset.settling;
@@ -599,13 +677,13 @@ export function DemoBottomNavView() {
     delete el.dataset.tapped;
     el.dataset.ready = "1";
     el.dataset.tapping = "1";
-    applyVars(el, d.currentX, d.currentW, 1, 1, 0, 0, 0, 0);
+    applyVars(el, d.currentX, d.currentW, 1, 1, 0, 0);
 
     d.tapArrive = () => {
       delete el.dataset.tapping;
       d.currentX = targetRect.left;
       d.currentW = targetRect.width;
-      applyVars(el, targetRect.left, targetRect.width, 1, 1, 0, 0, 0, 0);
+      applyVars(el, targetRect.left, targetRect.width, 1, 1, 0, 0);
       markUnder(targetIndex);
       el.dataset.tapped = "1";
       setActive(id);
