@@ -22,16 +22,28 @@ function NavIcon({ id }: { id: NavId }) {
   let filled: ReactNode;
 
   if (id === "url") {
+    // Samakan dengan ikon tab "Via URL" di atas: rantai dua warna,
+    // path kedua pakai warna aksen.
+    const chain = (
+      <>
+        <path
+          className="demo-bnav-chain"
+          d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
+        />
+        <path
+          className="demo-bnav-chain demo-bnav-chain-accent"
+          d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
+        />
+      </>
+    );
     outline = (
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+        {chain}
       </svg>
     );
     filled = (
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M9.34 6.28a4.35 4.35 0 0 1 6.15 0l.36.36-1.72 1.72-.36-.36a1.85 1.85 0 1 0-2.62 2.62l1.35 1.35-1.72 1.72-1.35-1.35a4.35 4.35 0 0 1 0-6.06Z" />
-        <path d="M14.66 17.72a4.35 4.35 0 0 1-6.15 0l-.36-.36 1.72-1.72.36.36a1.85 1.85 0 1 0 2.62-2.62l-1.35-1.35 1.72-1.72 1.35 1.35a4.35 4.35 0 0 1 0 6.06Z" />
+        {chain}
       </svg>
     );
   } else if (id === "search") {
