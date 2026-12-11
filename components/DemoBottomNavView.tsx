@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Finder } from "@/components/Finder";
 import { HistoryView } from "@/components/HistoryView";
 import { LiquidGlassDefs, LiquidGlassPill } from "@/components/LiquidGlassTabs";
@@ -16,27 +16,58 @@ const NAV_ITEMS: Array<{ id: NavId; labelKey: "viaUrl" | "find" | "history" }> =
 ];
 
 function NavIcon({ id }: { id: NavId }) {
+  let outline: ReactNode;
+  let filled: ReactNode;
+
   if (id === "url") {
-    return (
+    outline = (
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
         <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
       </svg>
     );
-  }
-  if (id === "search") {
-    return (
+    filled = (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9.34 6.28a4.35 4.35 0 0 1 6.15 0l.36.36-1.72 1.72-.36-.36a1.85 1.85 0 1 0-2.62 2.62l1.35 1.35-1.72 1.72-1.35-1.35a4.35 4.35 0 0 1 0-6.06Z" />
+        <path d="M14.66 17.72a4.35 4.35 0 0 1-6.15 0l-.36-.36 1.72-1.72.36.36a1.85 1.85 0 1 0 2.62-2.62l-1.35-1.35 1.72-1.72 1.35 1.35a4.35 4.35 0 0 1 0 6.06Z" />
+      </svg>
+    );
+  } else if (id === "search") {
+    outline = (
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <circle cx="11" cy="11" r="7" />
         <path d="M20 20l-4-4" />
       </svg>
     );
+    filled = (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path className="demo-bnav-svg-stroke" d="M20 20l-4-4" />
+      </svg>
+    );
+  } else {
+    outline = (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+      </svg>
+    );
+    filled = (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-1 3h2v5.3l3.35 1.95-1 1.72L11 12.45V6Z"
+        />
+      </svg>
+    );
   }
+
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </svg>
+    <span className="demo-bnav-icon" aria-hidden="true">
+      <span className="demo-bnav-icon-outline">{outline}</span>
+      <span className="demo-bnav-icon-fill">{filled}</span>
+    </span>
   );
 }
 
@@ -208,6 +239,18 @@ export function DemoBottomNavView() {
         d.sheenX += (0 - d.sheenX) * settle;
         d.sheenY += (0 - d.sheenY) * settle;
 
+        const center = d.currentX + d.currentW / 2;
+        let nearest = 0;
+        let nearestDist = Infinity;
+        d.rects.forEach((r, i) => {
+          const dist = Math.abs(r.left + r.width / 2 - center);
+          if (dist < nearestDist) {
+            nearestDist = dist;
+            nearest = i;
+          }
+        });
+        markUnder(nearest);
+
         applyVars(el, d.currentX, d.currentW, d.sx, d.sy, d.skew, d.sheenX, d.sheenY);
 
         const done =
@@ -223,6 +266,7 @@ export function DemoBottomNavView() {
           d.rafId = 0;
           markUnder(-1);
           delete el.dataset.dragging;
+          delete el.dataset.tapped;
           return;
         }
         d.rafId = requestAnimationFrame(tick);
@@ -238,6 +282,7 @@ export function DemoBottomNavView() {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     const el = navRef.current;
     if (!el) return;
+    delete el.dataset.tapped;
     const buttons = Array.from(el.querySelectorAll<HTMLElement>(".demo-bnav-item"));
     const rects = buttons.map((b, idx) => ({
       id: NAV_ITEMS[idx].id,
@@ -377,9 +422,82 @@ export function DemoBottomNavView() {
     };
   };
 
+  const selectTab = (id: NavId) => {
+    if (dragRef.current.suppressClick) return;
+    if (id === activeRef.current) {
+      setActive(id);
+      return;
+    }
+
+    const el = navRef.current;
+    if (!el) {
+      setActive(id);
+      return;
+    }
+
+    const buttons = Array.from(el.querySelectorAll<HTMLElement>(".demo-bnav-item"));
+    const rects = buttons.map((b, idx) => ({
+      id: NAV_ITEMS[idx].id,
+      left: b.offsetLeft,
+      width: b.offsetWidth,
+    }));
+    const targetIndex = NAV_ITEMS.findIndex((item) => item.id === id);
+    const targetRect = rects[targetIndex];
+    const activeBtn = el.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!targetRect || !activeBtn) {
+      setActive(id);
+      return;
+    }
+
+    const d = dragRef.current;
+    const wasAnimating = d.springing || d.dragging || el.dataset.tapped === "1";
+    if (d.rafId) {
+      cancelAnimationFrame(d.rafId);
+      d.rafId = 0;
+    }
+
+    d.active = false;
+    d.dragging = false;
+    d.springing = false;
+    d.pointerId = -1;
+    d.under = -1;
+    d.rects = rects;
+    d.items = buttons;
+    d.currentX = wasAnimating ? d.currentX : activeBtn.offsetLeft;
+    d.currentW = wasAnimating ? d.currentW : activeBtn.offsetWidth;
+    d.targetX = targetRect.left;
+    d.targetW = targetRect.width;
+    d.vx = 0;
+    d.vw = 0;
+    d.sx = 1;
+    d.sy = 1;
+    d.skew = 0;
+    d.sheenX = 0;
+    d.sheenY = 0;
+
+    const startCenter = d.currentX + d.currentW / 2;
+    let startIndex = 0;
+    let startDist = Infinity;
+    rects.forEach((r, idx) => {
+      const dist = Math.abs(r.left + r.width / 2 - startCenter);
+      if (dist < startDist) {
+        startDist = dist;
+        startIndex = idx;
+      }
+    });
+
+    delete el.dataset.dragging;
+    el.dataset.ready = "1";
+    el.dataset.tapped = "1";
+    markUnder(startIndex);
+    d.springing = true;
+    startLoop();
+    setActive(id);
+  };
+
   return (
     <div className="demo-nav-page">
-      {active === "history" ? <LiquidGlassDefs /> : null}
+      <LiquidGlassDefs />
 
       {active === "history" ? (
         <HistoryView />
@@ -421,10 +539,12 @@ export function DemoBottomNavView() {
                 role="tab"
                 aria-selected={selected}
                 className="demo-bnav-item"
-                onClick={() => setActive(item.id)}
+                onClick={() => selectTab(item.id)}
               >
-                <NavIcon id={item.id} />
-                <span>{ui.menu.items[item.labelKey]}</span>
+                <span className="demo-bnav-item-inner">
+                  <NavIcon id={item.id} />
+                  <span>{ui.menu.items[item.labelKey]}</span>
+                </span>
               </button>
             );
           })}
