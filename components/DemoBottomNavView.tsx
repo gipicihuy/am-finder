@@ -17,48 +17,72 @@ const NAV_ITEMS: Array<{ id: NavId; labelKey: "viaUrl" | "find" | "history" }> =
 
 const PRESSED_BAR_SCALE = 1.045;
 
+// Ikon yang sama persis dengan tab "Via URL" dan "Pencarian" di bagian atas,
+// dipakai permanen di bottom nav (bukan cuma saat tab aktif).
+function NavLinkIcon() {
+  return (
+    <svg
+      className="demo-bnav-top-icon"
+      viewBox="0 0 48 48"
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <g transform="scale(2)">
+        <path
+          d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
+          className="ic-fg"
+          strokeWidth="1.9"
+        />
+        <path
+          d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
+          className="ic-ac"
+          strokeWidth="1.9"
+        />
+      </g>
+    </svg>
+  );
+}
+
+function NavSearchIcon() {
+  return (
+    <svg
+      className="demo-bnav-top-icon"
+      viewBox="0 0 48 48"
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="20.5" cy="20.5" r="13.5" className="ic-fg" strokeWidth="3.3" />
+      <path d="M30.1 30.1 43 43" className="ic-fg" strokeWidth="3.9" />
+      <g transform="translate(20.5 20.5) scale(0.62) translate(-24 -24)">
+        <g
+          transform="translate(24 24) scale(0.8) translate(-24 -25.7)"
+          className="ic-ac"
+          strokeWidth="3.8"
+        >
+          <path d="M43.5,28.3294a19.5,19.5,0,0,0-39,0" />
+          <path d="M18.4694,32.593a6.9229,6.9229,0,0,0,9.79-9.7905" />
+          <path d="M23.25,39.1706a11.2273,11.2273,0,1,0,0-22.4545" />
+          <path d="M34.6024,38.2223a14.6374,14.6374,0,1,0-20.7-20.7" />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
 function NavIcon({ id }: { id: NavId }) {
   let outline: ReactNode;
   let filled: ReactNode;
 
   if (id === "url") {
-    // Samakan dengan ikon tab "Via URL" di atas: rantai dua warna,
-    // path kedua pakai warna aksen.
-    const chain = (
-      <>
-        <path
-          className="demo-bnav-chain"
-          d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
-        />
-        <path
-          className="demo-bnav-chain demo-bnav-chain-accent"
-          d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
-        />
-      </>
-    );
-    outline = (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        {chain}
-      </svg>
-    );
-    filled = (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        {chain}
-      </svg>
-    );
+    outline = <NavLinkIcon />;
+    filled = <NavLinkIcon />;
   } else if (id === "search") {
-    outline = (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="11" cy="11" r="7" />
-        <path d="M20 20l-4-4" />
-      </svg>
-    );
-    filled = (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="11" cy="11" r="7" />
-        <path className="demo-bnav-svg-stroke" d="M20 20l-4-4" />
-      </svg>
-    );
+    outline = <NavSearchIcon />;
+    filled = <NavSearchIcon />;
   } else {
     outline = (
       <svg viewBox="0 0 24 24" aria-hidden="true">

@@ -7414,52 +7414,80 @@ html[data-theme="light"] .demo-bnav[data-pressed="1"]::before {
   transition: opacity 0.24s ease;
 }
 
+/* Dispersi kromatik: hanya di bevel atas & bawah, memudar di sisi kiri/kanan.
+   Bukan border gradien 360deg — ini lapisan tipis di dalam ketebalan bevel. */
 .demo-bnav .mode-tab-glass-chroma {
   position: absolute;
   inset: 0;
-  padding: 2px;
   border-radius: inherit;
-  background: conic-gradient(
-    from 210deg at 50% 50%,
-    rgba(255, 82, 160, 0) 0deg,
-    rgba(255, 82, 160, 1) 38deg,
-    rgba(255, 214, 102, 1) 92deg,
-    rgba(96, 255, 190, 1) 158deg,
-    rgba(86, 196, 255, 1) 224deg,
-    rgba(188, 120, 255, 1) 292deg,
-    rgba(255, 82, 160, 0) 360deg
-  );
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  mask-composite: exclude;
   opacity: 0;
-  filter: blur(0.3px) saturate(2) brightness(1.08)
-    hue-rotate(var(--seg-hue, 0deg))
-    drop-shadow(0 0 2.5px rgba(255, 255, 255, 0.35));
-  mix-blend-mode: normal;
   pointer-events: none;
   transition: opacity 0.24s ease;
 }
 
-/* Saat ditahan, pelangi berputar pelan; saat digeser, hue ikut jari. */
-.demo-bnav[data-pressed="1"]:not([data-dragging="1"]) .mode-tab-glass-chroma {
-  animation: demo-nav-chroma-drift 2.6s linear infinite;
+.demo-bnav .mode-tab-glass-chroma::before,
+.demo-bnav .mode-tab-glass-chroma::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 5px;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.12) 5%,
+    #000 14%,
+    rgba(0, 0, 0, 0.42) 34%,
+    rgba(0, 0, 0, 0.32) 50%,
+    rgba(0, 0, 0, 0.42) 66%,
+    #000 86%,
+    rgba(0, 0, 0, 0.12) 95%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.12) 5%,
+    #000 14%,
+    rgba(0, 0, 0, 0.42) 34%,
+    rgba(0, 0, 0, 0.32) 50%,
+    rgba(0, 0, 0, 0.42) 66%,
+    #000 86%,
+    rgba(0, 0, 0, 0.12) 95%,
+    transparent 100%
+  );
+  filter: blur(0.45px) saturate(1.5);
 }
 
-@keyframes demo-nav-chroma-drift {
-  from {
-    filter: blur(0.3px) saturate(2) brightness(1.08) hue-rotate(0deg)
-      drop-shadow(0 0 2.5px rgba(255, 255, 255, 0.35));
-  }
-  to {
-    filter: blur(0.3px) saturate(2) brightness(1.08) hue-rotate(360deg)
-      drop-shadow(0 0 2.5px rgba(255, 255, 255, 0.35));
-  }
+/* Bevel atas: luar (amber) -> hijau/putih -> dalam (cyan/indigo). */
+.demo-bnav .mode-tab-glass-chroma::before {
+  top: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 172, 66, 0.82) 0%,
+    rgba(255, 214, 120, 0.5) 12%,
+    rgba(255, 255, 255, 0.26) 28%,
+    rgba(140, 255, 194, 0.34) 44%,
+    rgba(96, 210, 255, 0.48) 64%,
+    rgba(104, 124, 255, 0.52) 82%,
+    rgba(104, 124, 255, 0) 100%
+  );
+}
+
+/* Bevel bawah: cermin dari bevel atas. */
+.demo-bnav .mode-tab-glass-chroma::after {
+  bottom: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(104, 124, 255, 0) 0%,
+    rgba(104, 124, 255, 0.52) 18%,
+    rgba(96, 210, 255, 0.48) 36%,
+    rgba(140, 255, 194, 0.34) 56%,
+    rgba(255, 255, 255, 0.26) 72%,
+    rgba(255, 214, 120, 0.5) 88%,
+    rgba(255, 172, 66, 0.82) 100%
+  );
 }
 
 /* Tekan & tahan: kapsul naik jadi gelembung kaca besar. */
@@ -7535,12 +7563,10 @@ html[data-theme="light"] .demo-bnav[data-pressed="1"]::before {
 .demo-bnav[data-pressed="1"] .mode-tab-glass-chroma,
 .demo-bnav[data-dragging="1"] .mode-tab-glass-chroma {
   opacity: 1;
-  padding: 2.5px;
 }
 
 .demo-bnav[data-tapped="1"] .mode-tab-glass-chroma {
-  opacity: 0.85;
-  padding: 2px;
+  opacity: 0.8;
 }
 
 .demo-bnav[data-pressed="1"] .mode-tab-glass-refract,
@@ -7571,10 +7597,6 @@ html[data-theme="light"] .demo-bnav[data-pressed="1"]::before {
     scale 0.42s cubic-bezier(0.3, 1.4, 0.4, 1),
     background 0.24s ease,
     box-shadow 0.25s ease;
-}
-
-html[data-theme="light"] .demo-bnav .mode-tab-glass-chroma {
-  mix-blend-mode: normal;
 }
 
 html[data-theme="light"] .demo-bnav[data-pressed="1"] .mode-tab-glass,
@@ -7672,23 +7694,24 @@ html[data-theme="light"] .demo-bnav[data-tapped="1"] .mode-tab-glass {
   stroke: none;
 }
 
-.demo-bnav-icon-fill .demo-bnav-svg-stroke {
+/* Ikon Via URL & Pencarian memakai glyph garis yang sama dengan tab atas. */
+.demo-bnav-icon-fill svg.demo-bnav-top-icon {
   fill: none;
-  stroke: currentColor;
-  stroke-width: 2.2;
-  stroke-linecap: round;
+  stroke: none;
 }
 
-.demo-bnav-icon-fill .demo-bnav-chain {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.9;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.demo-bnav-item .demo-bnav-icon {
+  opacity: 0.55;
+  transition: opacity 0.2s ease;
 }
 
-.demo-bnav-icon-fill .demo-bnav-chain-accent {
-  stroke: var(--accent);
+.demo-bnav-item[aria-selected="true"] .demo-bnav-icon,
+.demo-bnav-item[data-under="1"] .demo-bnav-icon {
+  opacity: 1;
+}
+
+html[data-theme="light"] .demo-bnav-item .demo-bnav-icon {
+  opacity: 0.85;
 }
 
 .demo-bnav-item[aria-selected="true"] {
