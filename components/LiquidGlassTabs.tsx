@@ -50,6 +50,22 @@ export function LiquidGlassDefs() {
             yChannelSelector="G"
           />
         </filter>
+        <filter id="demo-nav-item-warp" x="-20%" y="-30%" width="140%" height="160%">
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.02 0.045"
+            numOctaves="1"
+            seed="3"
+            result="item-warp"
+          />
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="item-warp"
+            scale="1.6"
+            xChannelSelector="R"
+            yChannelSelector="G"
+          />
+        </filter>
       </defs>
     </svg>
   );
@@ -61,6 +77,7 @@ export function LiquidGlassPill() {
       <span className="mode-tab-glass-refract" />
       <span className="mode-tab-glass-sheen" />
       <span className="mode-tab-glass-rim" />
+      <span className="mode-tab-glass-chroma" />
     </span>
   );
 }
