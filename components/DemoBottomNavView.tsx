@@ -242,38 +242,27 @@ export function DemoBottomNavView() {
       d.lastFrameTime = now;
 
       if (d.dragging) {
-        const follow = 1 - Math.pow(1 - 0.42, dt);
+        const follow = 1 - Math.pow(1 - 0.55, dt);
         const prevX = d.currentX;
         d.currentX += (d.targetX - d.currentX) * follow;
         d.currentW += (d.targetW - d.currentW) * follow;
         const moveVel = (d.currentX - prevX) / dt;
-        const speed = Math.abs(d.vx * 0.6 + moveVel * 0.4);
+        const speed = Math.abs(d.vx * 0.5 + moveVel * 0.5);
 
-        // Jari berhenti mendadak -> picu squash sekali.
-        if (now - d.lastMoveTime > 90 && d.moving) {
-          d.moving = false;
-          d.squashImpulse = Math.max(d.squashImpulse, 0.85);
-        }
-        d.squashImpulse *= Math.pow(0.93, dt);
-        d.accel *= Math.pow(0.9, dt);
+        d.accel *= Math.pow(0.92, dt);
 
-        const stretch = Math.min(1, Math.max(0, (speed - 1.1) / 14));
-        const squash = Math.min(
-          1,
-          Math.max(d.squashImpulse, Math.abs(d.accel) * 0.04),
-        );
-        const targetSx = Math.min(
-          1.18,
-          Math.max(0.8, 1 + 0.19 * stretch * (1 - squash) - 0.19 * squash),
-        );
+        // Peregangan sebanding kecepatan; rem mendadak bikin squash singkat.
+        const stretch = Math.min(1, Math.max(0, (speed - 0.5) / 7));
+        const brake = Math.min(1, Math.max(0, -d.accel) / 5);
+        const targetSx = Math.min(1.16, 1 + 0.2 * stretch - 0.09 * brake);
 
-        // Spring deformasi: cepat menuju target tapi sedikit overshoot saja.
+        // Spring deformasi: responsif, overshoot tipis, cepat tenang.
         const sdt = Math.min(1.6, dt);
-        d.svx += (targetSx - d.sx) * 0.2 * sdt;
-        d.svx *= Math.pow(0.78, sdt);
+        d.svx += (targetSx - d.sx) * 0.34 * sdt;
+        d.svx *= Math.pow(0.7, sdt);
         d.sx += d.svx * sdt;
-        d.sx = Math.max(0.79, Math.min(1.2, d.sx));
-        d.sy = 1 - (d.sx - 1) * 0.45;
+        d.sx = Math.max(0.88, Math.min(1.18, d.sx));
+        d.sy = 1 / Math.sqrt(d.sx);
 
         // Latar bar ikut tertarik di ujung. Tombol tidak ikut bergeser.
         d.barVel += (d.barTarget - d.barShift) * 0.2 * sdt;
@@ -308,7 +297,7 @@ export function DemoBottomNavView() {
         const ease = 1 - Math.pow(1 - 0.34, dt);
         d.sheenX += (targetSheenX - d.sheenX) * ease;
         d.sheenY += (targetSheenY - d.sheenY) * ease;
-        d.vx *= Math.pow(0.86, dt);
+        d.vx *= Math.pow(0.95, dt);
 
         applyVars(el, d.currentX, d.currentW, d.sx, d.sy, d.sheenX, d.sheenY);
         d.rafId = requestAnimationFrame(tick);
@@ -352,8 +341,8 @@ export function DemoBottomNavView() {
       }
 
       if (d.springing) {
-        const stiffness = 0.2;
-        const damping = 0.72;
+        const stiffness = 0.3;
+        const damping = 0.7;
         const forceX = (d.targetX - d.currentX) * stiffness;
         const forceW = (d.targetW - d.currentW) * stiffness;
         d.vx = (d.vx + forceX * dt) * Math.pow(damping, dt);
@@ -362,10 +351,10 @@ export function DemoBottomNavView() {
         d.currentW += d.vw * dt;
 
         const sdt = Math.min(1.6, dt);
-        d.svx += (1 - d.sx) * 0.18 * sdt;
-        d.svx *= Math.pow(0.78, sdt);
+        d.svx += (1 - d.sx) * 0.32 * sdt;
+        d.svx *= Math.pow(0.7, sdt);
         d.sx += d.svx * sdt;
-        d.sy = 1 - (d.sx - 1) * 0.45;
+        d.sy = 1 / Math.sqrt(d.sx);
         d.barVel += (0 - d.barShift) * 0.2 * sdt;
         d.barVel *= Math.pow(0.86, sdt);
         d.barShift += d.barVel * sdt;
@@ -517,7 +506,7 @@ export function DemoBottomNavView() {
       // terutama saat ditahan mentok di ujung kiri/kanan bar.
       const pinnedNow =
         rawX < minX - 0.5 ? -1 : rawX > maxX + 0.5 ? 1 : 0;
-      const deadZone = pinnedNow !== 0 ? 2.6 : 1.4;
+      const deadZone = pinnedNow !== 0 ? 2.6 : 0.2;
       const stepDx = ev.clientX - d.lastClientX;
       if (Math.abs(stepDx) < deadZone) return;
       d.pinned = pinnedNow;
