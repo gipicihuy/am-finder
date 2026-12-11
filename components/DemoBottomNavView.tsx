@@ -1,74 +1,18 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Finder } from "@/components/Finder";
+import { HistoryView } from "@/components/HistoryView";
 import { LiquidGlassDefs, LiquidGlassPill } from "@/components/LiquidGlassTabs";
+import { useUi } from "@/components/LocaleProvider";
+import { SectionOrnament } from "@/components/Ornament";
 
-type NavId = "url" | "search" | "history" | "saved";
+type NavId = "url" | "search" | "history";
 
-const NAV_ITEMS: Array<{
-  id: NavId;
-  label: string;
-  desc: string;
-}> = [
-  {
-    id: "url",
-    label: "Via URL",
-    desc: "Tempel link video TikTok atau YouTube untuk ekstrak preset Alight Motion otomatis.",
-  },
-  {
-    id: "search",
-    label: "Cari Preset",
-    desc: "Cari preset berdasarkan judul lagu, kreator, atau kata kunci populer.",
-  },
-  {
-    id: "history",
-    label: "Histori",
-    desc: "Daftar preset dan video yang baru saja kamu buka.",
-  },
-  {
-    id: "saved",
-    label: "Tersimpan",
-    desc: "Koleksi preset favorit yang disimpan supaya gampang dibuka ulang.",
-  },
-];
-
-const PREVIEW_CARDS = [
-  {
-    title: "JJ Velocity Smooth 60fps",
-    author: "@zyn.presets",
-    tag: "5MB",
-    accent: "linear-gradient(135deg, #05faa8 0%, #0ea5e9 100%)",
-  },
-  {
-    title: "Sad Aesthetic Blur Shake",
-    author: "@kaze.am",
-    tag: "XML",
-    accent: "linear-gradient(135deg, #a855f7 0%, #ec4899 100%)",
-  },
-  {
-    title: "Jedag Jedug Beat Drop",
-    author: "@alvaro.fx",
-    tag: "5MB",
-    accent: "linear-gradient(135deg, #f97316 0%, #eab308 100%)",
-  },
-  {
-    title: "Coloring Warm Cinematic",
-    author: "@lune.edit",
-    tag: "XML",
-    accent: "linear-gradient(135deg, #10b981 0%, #14b8a6 100%)",
-  },
-  {
-    title: "Text Typography 3D Sway",
-    author: "@givy.am",
-    tag: "5MB",
-    accent: "linear-gradient(135deg, #3b82f6 0%, #6366f1 100%)",
-  },
-  {
-    title: "Retro VHS Glitch Intro",
-    author: "@revan.preset",
-    tag: "XML",
-    accent: "linear-gradient(135deg, #f43f5e 0%, #fb7185 100%)",
-  },
+const NAV_ITEMS: Array<{ id: NavId; labelKey: "viaUrl" | "find" | "history" }> = [
+  { id: "url", labelKey: "viaUrl" },
+  { id: "search", labelKey: "find" },
+  { id: "history", labelKey: "history" },
 ];
 
 function NavIcon({ id }: { id: NavId }) {
@@ -88,17 +32,10 @@ function NavIcon({ id }: { id: NavId }) {
       </svg>
     );
   }
-  if (id === "history") {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 7v5l3 2" />
-      </svg>
-    );
-  }
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
     </svg>
   );
 }
@@ -123,6 +60,7 @@ function applyVars(
 }
 
 export function DemoBottomNavView() {
+  const ui = useUi();
   const [active, setActive] = useState<NavId>("url");
   const navRef = useRef<HTMLDivElement>(null);
   const winCleanupRef = useRef<(() => void) | null>(null);
@@ -283,6 +221,7 @@ export function DemoBottomNavView() {
     }));
     const activeBtn = el.querySelector<HTMLElement>('[aria-selected="true"]');
     if (!rects.length || !activeBtn) return;
+    if (!activeBtn.contains(e.target as Node)) return;
 
     winCleanupRef.current?.();
     winCleanupRef.current = null;
@@ -347,7 +286,6 @@ export function DemoBottomNavView() {
       if (rawX < minX) clampedX = minX - rubber(minX - rawX);
       else if (rawX > maxX) clampedX = maxX + rubber(rawX - maxX);
 
-      // Interpolate width between nearest neighbor tabs
       let targetW = d.rects[0].width;
       for (let i = 0; i < d.rects.length - 1; i++) {
         const a = d.rects[i];
@@ -411,42 +349,31 @@ export function DemoBottomNavView() {
     };
   };
 
-  const currentTab = NAV_ITEMS.find((item) => item.id === active) || NAV_ITEMS[0];
-
   return (
     <div className="demo-nav-page">
-      <LiquidGlassDefs />
+      {active === "history" ? <LiquidGlassDefs /> : null}
 
-      <div className="demo-nav-hero">
-        <span className="demo-nav-pill-tag">Private Demo • Liquid Glass Bottom Nav</span>
-        <h2 className="demo-nav-title">{currentTab.label}</h2>
-        <p className="demo-nav-desc">{currentTab.desc}</p>
-        <p className="demo-nav-hint">
-          Scroll halaman ke bawah lalu tahan & geser tombol kaca di bawah untuk melihat efek refraksi di atas kartu berwarna.
-        </p>
-      </div>
-
-      <div className="demo-nav-feed">
-        {PREVIEW_CARDS.map((card, i) => (
-          <div key={card.title} className="demo-nav-card">
-            <div className="demo-nav-card-art" style={{ background: card.accent }}>
-              <span className="demo-nav-card-idx">{String(i + 1).padStart(2, "0")}</span>
-              <span className="demo-nav-card-tag">{card.tag}</span>
-            </div>
-            <div className="demo-nav-card-meta">
-              <div className="demo-nav-card-title">{card.title}</div>
-              <div className="demo-nav-card-author">{card.author}</div>
-            </div>
-          </div>
-        ))}
-      </div>
+      {active === "history" ? (
+        <HistoryView />
+      ) : (
+        <>
+          <p className="page-tagline">{ui.home.tagline}</p>
+          <h1 className="page-title">
+            <span className="section-ornament" aria-hidden="true">
+              <SectionOrnament />
+            </span>
+            {ui.home.title}
+          </h1>
+          <Finder key={active} initialMode={active === "search" ? "search" : "url"} />
+        </>
+      )}
 
       <div className="demo-bnav-dock">
         <div
           ref={navRef}
           className="demo-bnav"
           role="tablist"
-          aria-label="Demo Liquid Glass Bottom Navigation"
+          aria-label="Bottom Navigation"
           onPointerDown={handlePointerDown}
           onClickCapture={(e) => {
             if (dragRef.current.suppressClick) {
@@ -469,7 +396,7 @@ export function DemoBottomNavView() {
                 onClick={() => setActive(item.id)}
               >
                 <NavIcon id={item.id} />
-                <span>{item.label}</span>
+                <span>{ui.menu.items[item.labelKey]}</span>
               </button>
             );
           })}

@@ -7304,8 +7304,8 @@ html[data-theme="light"] .notice-icon {
   --seg-caustic: rgba(5, 250, 168, 0.24);
   position: relative;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  width: min(410px, 100%);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(360px, 100%);
   gap: var(--seg-gap);
   padding: var(--seg-pad);
   border-radius: 999px;
