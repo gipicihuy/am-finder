@@ -75,6 +75,8 @@ export function DemoBottomNavView() {
     startY: 0,
     baseX: 0,
     rects: [] as Array<{ id: NavId; left: number; width: number }>,
+    items: [] as HTMLElement[],
+    under: -1,
     currentX: 0,
     currentW: 0,
     targetX: 0,
@@ -122,6 +124,16 @@ export function DemoBottomNavView() {
     };
   }, []);
 
+  const markUnder = (index: number) => {
+    const d = dragRef.current;
+    if (d.under === index) return;
+    d.items.forEach((item, i) => {
+      if (i === index) item.dataset.under = "1";
+      else delete item.dataset.under;
+    });
+    d.under = index;
+  };
+
   const startLoop = () => {
     const d = dragRef.current;
     if (d.rafId) return;
@@ -145,6 +157,18 @@ export function DemoBottomNavView() {
         const targetSx = 1.02 + Math.min(0.08, speed * 0.0026);
         const targetSy = 1.02 - Math.min(0.035, speed * 0.0012);
         const targetSkew = Math.max(-3.4, Math.min(3.4, -d.vx * 0.09));
+
+        const center = d.currentX + d.currentW / 2;
+        let nearest = 0;
+        let nearestDist = Infinity;
+        d.rects.forEach((r, i) => {
+          const dist = Math.abs(r.left + r.width / 2 - center);
+          if (dist < nearestDist) {
+            nearestDist = dist;
+            nearest = i;
+          }
+        });
+        markUnder(nearest);
 
         const minX = d.rects[0]?.left ?? 0;
         const maxX = d.rects[d.rects.length - 1]?.left ?? 1;
@@ -197,6 +221,7 @@ export function DemoBottomNavView() {
           applyVars(el, d.targetX, d.targetW, 1, 1, 0, 0, 0);
           d.springing = false;
           d.rafId = 0;
+          markUnder(-1);
           delete el.dataset.dragging;
           return;
         }
@@ -242,6 +267,8 @@ export function DemoBottomNavView() {
     d.lastClientX = e.clientX;
     d.lastTime = performance.now();
     d.rects = rects;
+    d.items = buttons;
+    d.under = -1;
     d.baseX = wasSpringing ? d.currentX : activeBtn.offsetLeft;
     d.currentX = d.baseX;
     d.currentW = wasSpringing ? d.currentW : activeBtn.offsetWidth;
@@ -327,6 +354,7 @@ export function DemoBottomNavView() {
 
       d.targetX = best.left;
       d.targetW = best.width;
+      markUnder(d.rects.indexOf(best));
       d.springing = true;
       startLoop();
 
