@@ -530,13 +530,11 @@ export function DemoBottomNavView() {
       let clampedX = rawX;
       if (rawX < minX) {
         clampedX = minX - rubber(minX - rawX);
-        d.barTarget = -Math.min(6, (minX - rawX) * 0.5);
       } else if (rawX > maxX) {
         clampedX = maxX + rubber(rawX - maxX);
-        d.barTarget = Math.min(6, (rawX - maxX) * 0.5);
-      } else {
-        d.barTarget = 0;
       }
+      // Bar latar diam saja saat kapsul mentok di ujung.
+      d.barTarget = 0;
 
       let targetW = d.rects[0].width;
       for (let i = 0; i < d.rects.length - 1; i++) {
