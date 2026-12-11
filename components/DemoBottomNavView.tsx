@@ -254,7 +254,7 @@ export function DemoBottomNavView() {
         // Peregangan sebanding kecepatan; rem mendadak bikin squash singkat.
         const stretch = Math.min(1, Math.max(0, (speed - 0.5) / 7));
         const brake = Math.min(1, Math.max(0, -d.accel) / 5);
-        const targetSx = Math.min(1.06, 1 + 0.08 * stretch - 0.05 * brake);
+        const targetSx = Math.min(1.08, 1 + 0.1 * stretch - 0.06 * brake);
 
         // Spring deformasi: responsif, overshoot tipis, cepat tenang.
         const sdt = Math.min(1.6, dt);
