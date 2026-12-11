@@ -7497,6 +7497,11 @@ html[data-theme="light"] .demo-bnav[data-pressed="1"]::before {
   --seg-lift: 1.5;
 }
 
+/* Saat digeser: jangan melebar - cukup sedikit, sisanya dari jelly spring. */
+.demo-bnav[data-pressed="1"][data-dragging="1"] {
+  --seg-lift: 1.02;
+}
+
 .demo-bnav[data-pressed="1"]:not([data-dragging="1"]) .mode-tab-glass {
   transition-delay: 0s, 0s, 0.07s, 0s, 0s;
 }
