@@ -15,6 +15,8 @@ const NAV_ITEMS: Array<{ id: NavId; labelKey: "viaUrl" | "find" | "history" }> =
   { id: "history", labelKey: "history" },
 ];
 
+const PRESSED_BAR_SCALE = 1.045;
+
 function NavIcon({ id }: { id: NavId }) {
   let outline: ReactNode;
   let filled: ReactNode;
@@ -80,6 +82,7 @@ function applyVars(
   skew: number,
   sheenX: number,
   sheenY: number,
+  hue = 0,
 ) {
   el.style.setProperty("--seg-x", `${x.toFixed(2)}px`);
   el.style.setProperty("--seg-w", `${w.toFixed(2)}px`);
@@ -88,6 +91,7 @@ function applyVars(
   el.style.setProperty("--seg-skew", `${skew.toFixed(2)}deg`);
   el.style.setProperty("--seg-sheen-x", `${sheenX.toFixed(2)}px`);
   el.style.setProperty("--seg-sheen-y", `${sheenY.toFixed(2)}px`);
+  el.style.setProperty("--seg-hue", `${hue.toFixed(1)}deg`);
 }
 
 export function DemoBottomNavView() {
@@ -95,6 +99,7 @@ export function DemoBottomNavView() {
   const [active, setActive] = useState<NavId>("url");
   const navRef = useRef<HTMLDivElement>(null);
   const winCleanupRef = useRef<(() => void) | null>(null);
+  const tapTimerRef = useRef<number | null>(null);
   const activeRef = useRef<NavId>(active);
   activeRef.current = active;
 
@@ -122,8 +127,12 @@ export function DemoBottomNavView() {
     skew: 0,
     sheenX: 0,
     sheenY: 0,
+    hue: 0,
     rafId: 0,
     springing: false,
+    tapping: false,
+    tapArrive: null as (() => void) | null,
+    swept: -1,
     suppressClick: false,
   });
 
@@ -148,6 +157,11 @@ export function DemoBottomNavView() {
     return () => {
       winCleanupRef.current?.();
       winCleanupRef.current = null;
+      if (tapTimerRef.current) {
+        window.clearTimeout(tapTimerRef.current);
+        tapTimerRef.current = null;
+      }
+      d.tapArrive = null;
       if (d.rafId) {
         cancelAnimationFrame(d.rafId);
         d.rafId = 0;
@@ -163,6 +177,16 @@ export function DemoBottomNavView() {
       else delete item.dataset.under;
     });
     d.under = index;
+  };
+
+  const markSwept = (index: number) => {
+    const d = dragRef.current;
+    if (d.swept === index) return;
+    d.items.forEach((item, i) => {
+      if (i === index) item.dataset.swept = "1";
+      else delete item.dataset.swept;
+    });
+    d.swept = index;
   };
 
   const startLoop = () => {
@@ -185,8 +209,9 @@ export function DemoBottomNavView() {
         d.currentW += (d.targetW - d.currentW) * follow;
         const moveVel = (d.currentX - prevX) / dt;
         const speed = Math.abs(d.vx * 0.55 + moveVel * 0.45);
-        const targetSx = 1.02 + Math.min(0.08, speed * 0.0026);
-        const targetSy = 1.02 - Math.min(0.035, speed * 0.0012);
+        const jelly = Math.min(1, speed * 0.0065);
+        const targetSx = 1 - 0.13 * jelly;
+        const targetSy = 1 + 0.075 * jelly;
         const targetSkew = Math.max(-3.4, Math.min(3.4, -d.vx * 0.09));
 
         const center = d.currentX + d.currentW / 2;
@@ -207,6 +232,7 @@ export function DemoBottomNavView() {
         const progress = Math.max(0, Math.min(1, (d.currentX - minX) / span));
         const targetSheenX = (progress - 0.5) * 30 + Math.max(-20, Math.min(20, d.vx * 0.7));
         const targetSheenY = Math.min(4, speed * 0.14);
+        const targetHue = progress * 220 + Math.max(-60, Math.min(60, d.vx * 8));
 
         const ease = 1 - Math.pow(1 - 0.34, dt);
         d.sx += (targetSx - d.sx) * ease;
@@ -214,9 +240,46 @@ export function DemoBottomNavView() {
         d.skew += (targetSkew - d.skew) * ease;
         d.sheenX += (targetSheenX - d.sheenX) * ease;
         d.sheenY += (targetSheenY - d.sheenY) * ease;
+        d.hue += (targetHue - d.hue) * ease;
         d.vx *= Math.pow(0.86, dt);
 
-        applyVars(el, d.currentX, d.currentW, d.sx, d.sy, d.skew, d.sheenX, d.sheenY);
+        applyVars(el, d.currentX, d.currentW, d.sx, d.sy, d.skew, d.sheenX, d.sheenY, d.hue);
+        d.rafId = requestAnimationFrame(tick);
+        return;
+      }
+
+      if (d.tapping) {
+        const follow = 1 - Math.pow(1 - 0.56, dt);
+        d.currentX += (d.targetX - d.currentX) * follow;
+        d.currentW += (d.targetW - d.currentW) * follow;
+
+        const center = d.currentX + d.currentW / 2;
+        let nearest = 0;
+        let nearestDist = Infinity;
+        d.rects.forEach((r, i) => {
+          const dist = Math.abs(r.left + r.width / 2 - center);
+          if (dist < nearestDist) {
+            nearestDist = dist;
+            nearest = i;
+          }
+        });
+        markSwept(nearest);
+
+        applyVars(el, d.currentX, d.currentW, 1, 1, 0, 0, 0, 0);
+
+        const done =
+          Math.abs(d.targetX - d.currentX) < 0.5 &&
+          Math.abs(d.targetW - d.currentW) < 0.5;
+        if (done) {
+          applyVars(el, d.targetX, d.targetW, 1, 1, 0, 0, 0, 0);
+          d.tapping = false;
+          d.rafId = 0;
+          markSwept(-1);
+          const arrive = d.tapArrive;
+          d.tapArrive = null;
+          arrive?.();
+          return;
+        }
         d.rafId = requestAnimationFrame(tick);
         return;
       }
@@ -238,20 +301,9 @@ export function DemoBottomNavView() {
         d.skew += (Math.max(-2.2, Math.min(2.2, -d.vx * 0.08)) - d.skew) * settle;
         d.sheenX += (0 - d.sheenX) * settle;
         d.sheenY += (0 - d.sheenY) * settle;
+        d.hue += (0 - d.hue) * settle;
 
-        const center = d.currentX + d.currentW / 2;
-        let nearest = 0;
-        let nearestDist = Infinity;
-        d.rects.forEach((r, i) => {
-          const dist = Math.abs(r.left + r.width / 2 - center);
-          if (dist < nearestDist) {
-            nearestDist = dist;
-            nearest = i;
-          }
-        });
-        markUnder(nearest);
-
-        applyVars(el, d.currentX, d.currentW, d.sx, d.sy, d.skew, d.sheenX, d.sheenY);
+        applyVars(el, d.currentX, d.currentW, d.sx, d.sy, d.skew, d.sheenX, d.sheenY, d.hue);
 
         const done =
           Math.abs(d.targetX - d.currentX) < 0.15 &&
@@ -266,6 +318,7 @@ export function DemoBottomNavView() {
           d.rafId = 0;
           markUnder(-1);
           delete el.dataset.dragging;
+          delete el.dataset.settling;
           delete el.dataset.tapped;
           return;
         }
@@ -282,6 +335,10 @@ export function DemoBottomNavView() {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     const el = navRef.current;
     if (!el) return;
+    if (tapTimerRef.current) {
+      window.clearTimeout(tapTimerRef.current);
+      tapTimerRef.current = null;
+    }
     delete el.dataset.tapped;
     const buttons = Array.from(el.querySelectorAll<HTMLElement>(".demo-bnav-item"));
     const rects = buttons.map((b, idx) => ({
@@ -297,14 +354,20 @@ export function DemoBottomNavView() {
     winCleanupRef.current = null;
 
     const d = dragRef.current;
-    const wasSpringing = d.springing;
+    const wasAnimating = d.springing || d.tapping || el.dataset.tapped === "1";
     if (d.rafId) {
       cancelAnimationFrame(d.rafId);
       d.rafId = 0;
     }
+    delete el.dataset.tapping;
+    delete el.dataset.settling;
+    d.tapArrive = null;
+    markSwept(-1);
+    markUnder(-1);
     d.active = true;
     d.dragging = false;
     d.springing = false;
+    d.tapping = false;
     d.suppressClick = false;
     d.pointerId = e.pointerId;
     d.startX = e.clientX;
@@ -314,19 +377,20 @@ export function DemoBottomNavView() {
     d.rects = rects;
     d.items = buttons;
     d.under = -1;
-    d.baseX = wasSpringing ? d.currentX : activeBtn.offsetLeft;
+    d.baseX = wasAnimating ? d.currentX : activeBtn.offsetLeft;
     d.currentX = d.baseX;
-    d.currentW = wasSpringing ? d.currentW : activeBtn.offsetWidth;
+    d.currentW = wasAnimating ? d.currentW : activeBtn.offsetWidth;
     d.targetX = d.baseX;
     d.targetW = d.currentW;
     d.vx = 0;
     d.vw = 0;
+    d.hue = 0;
     el.dataset.ready = "1";
     el.dataset.pressed = "1";
 
     const onMove = (ev: PointerEvent) => {
       if (!d.active || ev.pointerId !== d.pointerId) return;
-      const dx = ev.clientX - d.startX;
+      const dx = (ev.clientX - d.startX) / PRESSED_BAR_SCALE;
       const dy = ev.clientY - d.startY;
 
       if (!d.dragging) {
@@ -345,7 +409,8 @@ export function DemoBottomNavView() {
 
       const now = performance.now();
       const dtMs = Math.max(8, now - d.lastTime);
-      const instVx = ((ev.clientX - d.lastClientX) / dtMs) * 16.667;
+      const instVx =
+        ((ev.clientX - d.lastClientX) / PRESSED_BAR_SCALE / dtMs) * 16.667;
       d.vx = d.vx * 0.55 + instVx * 0.45;
       d.lastClientX = ev.clientX;
       d.lastTime = now;
@@ -399,7 +464,10 @@ export function DemoBottomNavView() {
 
       d.targetX = best.left;
       d.targetW = best.width;
-      markUnder(d.rects.indexOf(best));
+      delete el.dataset.dragging;
+      el.dataset.settling = "1";
+      markUnder(-1);
+      markSwept(-1);
       d.springing = true;
       startLoop();
 
@@ -450,17 +518,30 @@ export function DemoBottomNavView() {
     }
 
     const d = dragRef.current;
-    const wasAnimating = d.springing || d.dragging || el.dataset.tapped === "1";
+    const wasAnimating =
+      d.tapping || d.springing || d.dragging || el.dataset.tapped === "1";
+    if (tapTimerRef.current) {
+      window.clearTimeout(tapTimerRef.current);
+      tapTimerRef.current = null;
+    }
     if (d.rafId) {
       cancelAnimationFrame(d.rafId);
       d.rafId = 0;
     }
 
+    buttons.forEach((item) => {
+      delete item.dataset.under;
+      delete item.dataset.swept;
+    });
+
     d.active = false;
     d.dragging = false;
     d.springing = false;
+    d.tapping = false;
+    d.tapArrive = null;
     d.pointerId = -1;
     d.under = -1;
+    d.swept = -1;
     d.rects = rects;
     d.items = buttons;
     d.currentX = wasAnimating ? d.currentX : activeBtn.offsetLeft;
@@ -474,25 +555,35 @@ export function DemoBottomNavView() {
     d.skew = 0;
     d.sheenX = 0;
     d.sheenY = 0;
-
-    const startCenter = d.currentX + d.currentW / 2;
-    let startIndex = 0;
-    let startDist = Infinity;
-    rects.forEach((r, idx) => {
-      const dist = Math.abs(r.left + r.width / 2 - startCenter);
-      if (dist < startDist) {
-        startDist = dist;
-        startIndex = idx;
-      }
-    });
+    d.hue = 0;
 
     delete el.dataset.dragging;
+    delete el.dataset.settling;
+    delete el.dataset.pressed;
+    delete el.dataset.tapped;
     el.dataset.ready = "1";
-    el.dataset.tapped = "1";
-    markUnder(startIndex);
-    d.springing = true;
+    el.dataset.tapping = "1";
+    applyVars(el, d.currentX, d.currentW, 1, 1, 0, 0, 0, 0);
+
+    d.tapArrive = () => {
+      delete el.dataset.tapping;
+      d.currentX = targetRect.left;
+      d.currentW = targetRect.width;
+      applyVars(el, targetRect.left, targetRect.width, 1, 1, 0, 0, 0, 0);
+      markUnder(targetIndex);
+      el.dataset.tapped = "1";
+      setActive(id);
+
+      tapTimerRef.current = window.setTimeout(() => {
+        tapTimerRef.current = null;
+        if (!el.isConnected) return;
+        delete el.dataset.tapped;
+        markUnder(-1);
+      }, 190);
+    };
+
+    d.tapping = true;
     startLoop();
-    setActive(id);
   };
 
   return (
