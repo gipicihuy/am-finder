@@ -7447,12 +7447,10 @@ html[data-theme="light"] .lgt-dock {
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  background:
-    linear-gradient(180deg, rgba(5, 250, 168, 0.2), rgba(5, 250, 168, 0.07)),
-    rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.115);
   box-shadow:
-    inset 0 0 0 3px rgba(5, 250, 168, 0.3),
-    inset 0 8px 14px rgba(255, 255, 255, 0.05);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+    inset 0 8px 14px rgba(255, 255, 255, 0.04);
 }
 
 .lgt-lens-glass {
@@ -7511,10 +7509,8 @@ html[data-theme="light"] .lgt-bar-tint {
 }
 
 html[data-theme="light"] .lgt-lens-fill {
-  background:
-    linear-gradient(180deg, rgba(4, 180, 120, 0.22), rgba(4, 180, 120, 0.08)),
-    rgba(15, 23, 42, 0.04);
-  box-shadow: inset 0 0 0 3px rgba(4, 180, 120, 0.32);
+  background: rgba(15, 23, 42, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.05);
 }
 
 html[data-theme="light"] .lgt-lens-glass {
