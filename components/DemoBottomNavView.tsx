@@ -141,6 +141,7 @@ export function DemoBottomNavView() {
           <Finder
             key={active}
             hideTabs
+            shortPlaceholder
             initialMode={active === "search" ? "search" : "url"}
             idleExtra={active === "url" ? <SupportedLinks title={ui.states.supportedTitle} /> : null}
           />

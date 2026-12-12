@@ -154,6 +154,7 @@
     "subSearch": "Search by song name or keyword, then pick a video to find preset links in its description, bio, comments and replies.",
     "linkLabel": "TikTok or YouTube video link",
     "placeholder": "https://vt.tiktok.com/xxx or youtu.be/xxx",
+    "placeholderShort": "Paste video link",
     "clearLink": "Clear link",
     "searchStopped": "Search stopped.",
     "errNotVideo": "That link is not from TikTok or YouTube. Paste a video link first.",
