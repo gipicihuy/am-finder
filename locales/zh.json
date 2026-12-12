@@ -154,7 +154,7 @@
     "subSearch": "按歌曲名称或关键词搜索，然后选择一个视频，在其描述、简介、评论和回复中查找预设链接。",
     "linkLabel": "TikTok 或 YouTube 视频链接",
     "placeholder": "https://vt.tiktok.com/xxx 或 youtu.be/xxx",
-    "placeholderShort": "在此输入 TikTok/YouTube 链接...",
+    "placeholderShort": "输入视频链接...",
     "clearLink": "清除链接",
     "searchStopped": "搜索已停止。",
     "errNotVideo": "该链接不是 TikTok 或 YouTube 链接，请先粘贴视频链接。",
