@@ -1020,6 +1020,14 @@ html[data-theme="light"] body::before {
   margin: 0;
 }
 
+.faq-link-icon {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  margin-right: 5px;
+  vertical-align: -4px;
+}
+
 .faq-link {
   font-weight: 600;
   color: var(--accent);
@@ -7327,8 +7335,22 @@ html[data-theme="light"] .notice-icon {
    Private Demo: Liquid Glass Bottom Nav (/demo-nav)
    ========================================================================== */
 
+/* Ruang untuk nav bawah (fixed) dipindah ke footer, supaya footer rapat ke FAQ
+   dan bagian bawah footer tidak tertutup nav. */
 .demo-nav-page {
-  padding-bottom: 124px;
+  padding-bottom: 0;
+}
+
+.main:has(.demo-nav-page) {
+  padding-bottom: 8px;
+}
+
+body:has(.demo-nav-page) .site-footer {
+  margin-top: 12px;
+}
+
+body:has(.demo-nav-page) .footer-inner {
+  padding-bottom: 112px;
 }
 
 .demo-nav-hero {
