@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useState } from "react";
+import { AmLogo } from "@/components/AmLogo";
 
 type FaqItem = {
   q: string;
@@ -9,8 +10,22 @@ type FaqItem = {
   href: string;
 };
 
+/** "AM Finder" di dalam teks tampil sebagai badge: logo di kiri + nama (gaya halaman ketentuan). */
+function withBrand(text: string) {
+  return text.split(/(AM Finder)/).map((part, i) =>
+    part === "AM Finder" ? (
+      <span className="faq-brand" key={i}>
+        <AmLogo size={18} />
+        AM Finder
+      </span>
+    ) : (
+      <Fragment key={i}>{part}</Fragment>
+    ),
+  );
+}
+
 function Answer({ text, href }: { text: string; href: string }) {
-  if (!href) return <>{text}</>;
+  if (!href) return <>{withBrand(text)}</>;
   const external = href.startsWith("http");
   const parts = text.split(/\[([^\]]+)\]/);
   return (
@@ -23,10 +38,10 @@ function Answer({ text, href }: { text: string; href: string }) {
             href={href}
             {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
           >
-            {part}
+            {withBrand(part)}
           </a>
         ) : (
-          <Fragment key={i}>{part}</Fragment>
+          <Fragment key={i}>{withBrand(part)}</Fragment>
         ),
       )}
     </>
@@ -54,7 +69,7 @@ export function Faq({ title, items }: { title: string; items: FaqItem[] }) {
                 onClick={() => setOpenIndex(open ? null : index)}
               >
                 <span className="faq-num">{index + 1}.</span>
-                <span className="faq-q-text">{item.q}</span>
+                <span className="faq-q-text">{withBrand(item.q)}</span>
                 <svg
                   className="faq-chevron"
                   width="18"

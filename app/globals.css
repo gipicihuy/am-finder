@@ -936,6 +936,22 @@ html[data-theme="light"] body::before {
   border-radius: 6px;
 }
 
+/* Inline brand mention: logo di kiri nama, seperti di halaman ketentuan. */
+.faq-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  vertical-align: -4px;
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.faq-brand svg {
+  flex: none;
+  display: block;
+}
+
 .faq-num {
   flex: none;
   min-width: 1.4em;
