@@ -1020,12 +1020,19 @@ html[data-theme="light"] body::before {
   margin: 0;
 }
 
+.faq-link-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  vertical-align: -4px;
+  white-space: nowrap;
+}
+
 .faq-link-icon {
-  display: inline-block;
+  flex: none;
+  display: block;
   width: 18px;
   height: 18px;
-  margin-right: 5px;
-  vertical-align: -4px;
 }
 
 .faq-link {
