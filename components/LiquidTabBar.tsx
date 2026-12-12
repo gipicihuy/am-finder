@@ -461,11 +461,11 @@ export function LiquidTabBar({
   active: number;
   onChange: (index: number) => void;
 }) {
-  const [scale, setScale] = useState(0.46);
+  const [scale, setScale] = useState(0.38);
 
   useLayoutEffect(() => {
     const compute = () => {
-      const barW = Math.min(window.innerWidth - 28, 380);
+      const barW = Math.min(window.innerWidth - 56, 300);
       setScale(Math.max(0.2, barW / BAR.width));
     };
     compute();

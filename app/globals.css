@@ -7351,16 +7351,16 @@ html[data-theme="light"] .lgt-dock {
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  padding-top: 38px;
-  gap: 9px;
+  padding-top: 40px;
+  gap: 8px;
   color: var(--lgt-label);
 }
 
 .lgt-icon-wrap {
   position: relative;
   display: block;
-  width: 56px;
-  height: 56px;
+  width: 46px;
+  height: 46px;
 }
 
 .lgt-icon-line,
