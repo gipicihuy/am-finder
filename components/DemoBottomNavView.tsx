@@ -7,6 +7,7 @@ import { LiquidTabBar, type LiquidTabDefinition } from "@/components/LiquidTabBa
 import { useUi } from "@/components/LocaleProvider";
 import { SectionOrnament } from "@/components/Ornament";
 import { SupportedLinks } from "@/components/SupportedLinks";
+import { Faq } from "@/components/Faq";
 
 type NavId = "url" | "search" | "history";
 
@@ -143,7 +144,14 @@ export function DemoBottomNavView() {
             hideTabs
             shortPlaceholder
             initialMode={active === "search" ? "search" : "url"}
-            idleExtra={active === "url" ? <SupportedLinks title={ui.states.supportedTitle} /> : null}
+            idleExtra={
+              active === "url" ? (
+                <>
+                  <SupportedLinks title={ui.states.supportedTitle} />
+                  <Faq title={ui.states.faqTitle} items={ui.states.faq} />
+                </>
+              ) : null
+            }
           />
         </>
       )}
