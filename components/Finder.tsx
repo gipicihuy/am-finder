@@ -80,6 +80,7 @@ export function Finder({
   hideTabs = false,
   idleExtra,
   shortPlaceholder = false,
+  feedMode = false,
 }: {
   initialMode?: Mode;
   /** Sembunyikan pill "Video URL / Cari Preset" (mode dipilih dari bottom nav). */
@@ -88,6 +89,8 @@ export function Finder({
   idleExtra?: ReactNode;
   /** Pakai placeholder singkat ("Tempel link video") di kolom URL. */
   shortPlaceholder?: boolean;
+  /** Hanya /demo-nav: hasil Cari Preset dibuka sebagai mode scroll vertikal. */
+  feedMode?: boolean;
   initialQuery?: string;
   /** Link video yang langsung ditempel ke kolom URL waktu komponen ke-mount. */
   initialUrl?: string;
@@ -499,6 +502,7 @@ export function Finder({
       <div id="panel-search" role="tabpanel" aria-labelledby="tab-search" hidden={mode !== "search"}>
         <SearchTest
           embedded
+          feedMode={feedMode}
           initialQuery={initialQuery}
           onTikTokLink={(link) => {
             setValue(link);

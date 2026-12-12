@@ -27,6 +27,7 @@ import {
   type VideoZoom,
 } from "@/lib/video-handoff";
 import { isTikTokUrlExpired, extractTikTokId } from "@/lib/video-util";
+import { PresetFeed, type FeedItem } from "@/components/PresetFeed";
 
 const BG = "var(--background)";
 const SURFACE = "var(--surface)";
@@ -441,6 +442,8 @@ type SearchTestProps = {
   initialQuery?: string;
   /** Dipanggil tiap kata kunci berubah, supaya induk bisa menuliskannya di alamat. */
   onQueryChange?: (query: string) => void;
+  /** Hanya /demo-nav: ketuk kartu hasil membuka mode scroll vertikal, bukan halaman detail. */
+  feedMode?: boolean;
 };
 
 function isUrlExpired(url?: string): boolean {
@@ -453,6 +456,7 @@ export default function SearchTest({
   onDetailChange,
   initialQuery = "",
   onQueryChange,
+  feedMode = false,
 }: SearchTestProps = {}) {
   const ui = useUi();
   const [q, setQ] = useState("");
@@ -491,6 +495,7 @@ export default function SearchTest({
   const snapRef = useRef({ q: "", query: "", cands: [] as Candidate[], limit: 3, last: "" });
   const [searchedQuery, setSearchedQuery] = useState("");
   const [openUrl, setOpenUrl] = useState("");
+  const [feed, setFeed] = useState<{ items: FeedItem[]; start: number } | null>(null);
   const [details, setDetails] = useState<Record<string, Detail>>({});
   const [explorePresets, setExplorePresets] = useState<ExplorePresetItem[]>([]);
   const [exploreLimit, setExploreLimit] = useState(6);
@@ -2502,7 +2507,24 @@ export default function SearchTest({
                     aria-label={format(ui.search.checkFrom, { name: c.handle || ui.search.thisVideo })}
                     aria-disabled={miss ? true : undefined}
                     onClick={() => {
-                      if (!miss) openVideo(c.url);
+                      if (miss) return;
+                      if (feedMode) {
+                        listYRef.current = window.scrollY;
+                        setFeed({
+                          items: cands.slice(0, candLimit).map((x) => ({
+                            url: x.url,
+                            handle: x.handle,
+                            snippet: x.snippet,
+                            thumb: x.thumb,
+                            thumbFallback: x.thumbFallback,
+                            avatar: x.avatar,
+                            playUrl: x.playUrl,
+                          })),
+                          start: idx,
+                        });
+                        return;
+                      }
+                      openVideo(c.url);
                     }}
                     style={{
                       viewTransitionName: vtName(c.url),
@@ -2556,6 +2578,23 @@ export default function SearchTest({
           )}
         </div>
       )}
+
+      {feedMode && feed ? (
+        <PresetFeed
+          items={feed.items}
+          startIndex={feed.start}
+          onClose={(last) => {
+            const url = feed.items[last]?.url;
+            setFeed(null);
+            if (url) {
+              setLastUrl(url);
+              requestAnimationFrame(() =>
+                cardRefs.current[url]?.scrollIntoView({ block: "center" }),
+              );
+            }
+          }}
+        />
+      ) : null}
 
       {isShowingDetail && (
         <>

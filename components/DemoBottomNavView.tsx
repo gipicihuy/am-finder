@@ -142,6 +142,7 @@ export function DemoBottomNavView() {
             key={active}
             hideTabs
             shortPlaceholder
+            feedMode
             initialMode={active === "search" ? "search" : "url"}
             idleExtra={
               active === "url" ? (
