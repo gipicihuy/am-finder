@@ -79,12 +79,15 @@ export function Finder({
   initialUrl,
   hideTabs = false,
   idleExtra,
+  shortPlaceholder = false,
 }: {
   initialMode?: Mode;
   /** Sembunyikan pill "Video URL / Cari Preset" (mode dipilih dari bottom nav). */
   hideTabs?: boolean;
   /** Konten tambahan di bawah "Langkah-langkah" (tab URL, saat belum ada hasil). */
   idleExtra?: ReactNode;
+  /** Pakai placeholder singkat ("Tempel link video") di kolom URL. */
+  shortPlaceholder?: boolean;
   initialQuery?: string;
   /** Link video yang langsung ditempel ke kolom URL waktu komponen ke-mount. */
   initialUrl?: string;
@@ -530,7 +533,7 @@ export function Finder({
               inputMode="url"
               autoComplete="off"
               spellCheck={false}
-              placeholder={ui.finder.placeholder}
+              placeholder={shortPlaceholder ? ui.finder.placeholderShort : ui.finder.placeholder}
               value={value}
               onChange={(event) => setValue(event.target.value)}
             />

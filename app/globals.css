@@ -896,23 +896,19 @@ html[data-theme="light"] body::before {
 }
 
 .supported-chip svg {
-  width: 17px;
-  height: 17px;
   flex: none;
-  color: var(--accent);
+  display: block;
 }
 
-.supported-ex {
-  margin: 12px 0 0;
-  padding: 8px 10px;
-  border: 1px dashed var(--border);
-  border-radius: 8px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--text-soft);
-  opacity: 0.85;
-  overflow-wrap: anywhere;
+.supported-tiktok {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+}
+
+.supported-youtube {
+  width: 26px;
+  height: auto;
 }
 
 .state-miss {

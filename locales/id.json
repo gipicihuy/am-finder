@@ -154,6 +154,7 @@
     "subSearch": "Cari pakai nama lagu atau kata kunci, lalu pilih video untuk mencari link preset di deskripsi, bio, komentar, dan balasannya.",
     "linkLabel": "Link video TikTok atau YouTube",
     "placeholder": "https://vt.tiktok.com/xxx atau youtu.be/xxx",
+    "placeholderShort": "Tempel link video",
     "clearLink": "Hapus link",
     "searchStopped": "Pencarian berhenti.",
     "errNotVideo": "Link itu bukan dari TikTok atau YouTube. Tempel link video dulu.",

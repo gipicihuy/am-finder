@@ -4,21 +4,31 @@ export function SupportedLinks({ title }: { title: string }) {
       <h2 className="how-title">{title}</h2>
       <div className="supported-chips">
         <span className="supported-chip">
-          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5" />
-            <path d="M14 3c.4 2.6 2 4.2 5 4.5" />
+          <svg className="supported-tiktok" viewBox="0 0 512 512" role="img" aria-label="TikTok">
+            <rect rx="15%" height="512" width="512" fill="#ffffff" />
+            <defs>
+              <path
+                id="supported-tt"
+                d="M219 200a117 117 0 1 0 101 115v-128a150 150 0 0 0 88 28v-63a88 88 0 0 1-88-88h-64v252a54 54 0 1 1-37-51z"
+                style={{ mixBlendMode: "multiply" }}
+              />
+            </defs>
+            <use href="#supported-tt" fill="#f05" x="18" y="15" />
+            <use href="#supported-tt" fill="#0ee" />
           </svg>
           TikTok
         </span>
         <span className="supported-chip">
-          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="3" y="6" width="18" height="12" rx="4" />
-            <path d="m10.5 9.5 4 2.5-4 2.5z" />
+          <svg className="supported-youtube" viewBox="0 0 29 20" role="img" aria-label="YouTube">
+            <path
+              d="M14.4848 20C14.4848 20 23.5695 20 25.8229 19.4C27.0917 19.06 28.0459 18.08 28.3808 16.87C29 14.65 29 9.98 29 9.98C29 9.98 29 5.34 28.3808 3.14C28.0459 1.9 27.0917 0.94 25.8229 0.61C23.5695 0 14.4848 0 14.4848 0C14.4848 0 5.42037 0 3.17711 0.61C1.9286 0.94 0.954148 1.9 0.59888 3.14C0 5.34 0 9.98 0 9.98C0 9.98 0 14.65 0.59888 16.87C0.954148 18.08 1.9286 19.06 3.17711 19.4C5.42037 20 14.4848 20 14.4848 20Z"
+              fill="#FF0033"
+            />
+            <path d="M19 10L11.5 5.75V14.25L19 10Z" fill="#ffffff" />
           </svg>
           YouTube
         </span>
       </div>
-      <p className="supported-ex">vt.tiktok.com/xxx · tiktok.com/@user/video/xxx · youtu.be/xxx</p>
     </section>
   );
 }
