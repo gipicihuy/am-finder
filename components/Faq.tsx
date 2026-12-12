@@ -2,6 +2,7 @@
 
 import { Fragment, useState } from "react";
 import { AmLogo } from "@/components/AmLogo";
+import { TelegramIcon } from "@/components/TelegramIcon";
 
 type FaqItem = {
   q: string;
@@ -27,6 +28,7 @@ function withBrand(text: string) {
 function Answer({ text, href }: { text: string; href: string }) {
   if (!href) return <>{withBrand(text)}</>;
   const external = href.startsWith("http");
+  const telegram = /^https?:\/\/t\.me\//.test(href);
   const parts = text.split(/\[([^\]]+)\]/);
   return (
     <>
@@ -38,6 +40,7 @@ function Answer({ text, href }: { text: string; href: string }) {
             href={href}
             {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
           >
+            {telegram ? <TelegramIcon className="faq-link-icon" /> : null}
             {withBrand(part)}
           </a>
         ) : (
