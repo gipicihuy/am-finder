@@ -925,6 +925,11 @@ html[data-theme="light"] body::before {
 }
 
 .faq-q {
+  width: 100%;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -936,10 +941,6 @@ html[data-theme="light"] body::before {
   font-weight: 600;
   line-height: 1.4;
   color: var(--foreground);
-}
-
-.faq-q::-webkit-details-marker {
-  display: none;
 }
 
 .faq-q:focus-visible {
@@ -966,8 +967,43 @@ html[data-theme="light"] body::before {
   transition: transform 0.2s ease;
 }
 
-.faq-item[open] .faq-chevron {
+.faq-item[data-open="1"] .faq-chevron {
   transform: rotate(180deg);
+}
+
+/* Buka/tutup halus: tinggi dianimasikan lewat grid 0fr -> 1fr. */
+.faq-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 0.32s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.22s ease,
+    visibility 0s linear 0.32s;
+}
+
+.faq-item[data-open="1"] .faq-panel {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    grid-template-rows 0.32s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.28s ease 0.06s,
+    visibility 0s;
+}
+
+.faq-panel-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .faq-panel,
+  .faq-item[data-open="1"] .faq-panel,
+  .faq-chevron {
+    transition: none;
+  }
 }
 
 .faq-a {
