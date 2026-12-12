@@ -147,11 +147,18 @@ interface Motion {
   b: number;
   vb: number;
   tb: number;
+  s: number;
+  vs: number;
 }
 
 const STEP = 1 / 240;
-const KX = 520;
-const CX = 2 * 0.82 * Math.sqrt(KX);
+const KX = 420;
+const CX = 2 * 0.72 * Math.sqrt(KX);
+const KS = 230;
+const CS = 2 * 0.36 * Math.sqrt(KS);
+const STRETCH_VEL = 1800;
+const STRETCH_GAIN = 0.17;
+const STRETCH_VOLUME = 0.65;
 const KP = 460;
 const CP = 2 * 0.66 * Math.sqrt(KP);
 const KB = 380;
@@ -205,6 +212,8 @@ function TabBar({ tabs, active, onChange }: TabBarProps) {
     b: 0,
     vb: 0,
     tb: 0,
+    s: 0,
+    vs: 0,
   });
   const mode = useRef<"idle" | "drag" | "tap">("idle");
   const tapIndex = useRef(-1);
@@ -232,10 +241,11 @@ function TabBar({ tabs, active, onChange }: TabBarProps) {
 
     const pc = clamp(m.p, 0, 1.12);
     const po = clamp(m.p, 0, 1);
-    const speed = Math.min(1, Math.abs(m.vx) / 1800);
+    const jelly = clamp(m.s, -1.2, 1.4);
+    const sw = 1 + STRETCH_GAIN * jelly;
 
-    const w = lerp(LENS_REST.width, LENS_PRESSED.width, pc) * (1 - 0.1 * speed);
-    const h = lerp(LENS_REST.height, LENS_PRESSED.height, pc) * (1 + 0.05 * speed);
+    const w = Math.min(lerp(LENS_REST.width, LENS_PRESSED.width, pc) * sw, LENS_PRESSED.width * 1.18);
+    const h = lerp(LENS_REST.height, LENS_PRESSED.height, pc) / Math.pow(sw, STRETCH_VOLUME);
     const left = m.x - w / 2;
     const top = BAR.height / 2 - h / 2;
 
@@ -290,6 +300,9 @@ function TabBar({ tabs, active, onChange }: TabBarProps) {
         m.p += m.vp * dt;
         m.vb += (-KB * (m.b - m.tb) - CB * m.vb) * dt;
         m.b += m.vb * dt;
+        const stretchTarget = clamp(Math.abs(m.vx) / STRETCH_VEL, 0, 1);
+        m.vs += (-KS * (m.s - stretchTarget) - CS * m.vs) * dt;
+        m.s += m.vs * dt;
         remaining -= dt;
       }
       render();
@@ -299,7 +312,9 @@ function TabBar({ tabs, active, onChange }: TabBarProps) {
         Math.abs(m.p - m.tp) < 0.0005 &&
         Math.abs(m.vp) < 0.0005 &&
         Math.abs(m.b - m.tb) < 0.0005 &&
-        Math.abs(m.vb) < 0.0005;
+        Math.abs(m.vb) < 0.0005 &&
+        Math.abs(m.s) < 0.0005 &&
+        Math.abs(m.vs) < 0.0005;
       if (settled) {
         m.x = m.tx;
         m.p = m.tp;
@@ -307,6 +322,8 @@ function TabBar({ tabs, active, onChange }: TabBarProps) {
         m.vx = 0;
         m.vp = 0;
         m.vb = 0;
+        m.s = 0;
+        m.vs = 0;
         render();
         frame.current = null;
         return;
@@ -365,6 +382,7 @@ function TabBar({ tabs, active, onChange }: TabBarProps) {
       grab.current = px - m.x;
       m.tx = clamp(px - grab.current, minLensX, maxLensX);
       m.tp = 1;
+      m.vs += 2.2;
     } else {
       mode.current = "tap";
       tapIndex.current = hit;
@@ -391,6 +409,7 @@ function TabBar({ tabs, active, onChange }: TabBarProps) {
       const index = nearestTab(m.tx);
       m.tx = tabCenter(index);
       m.tp = 0;
+      m.vs -= 1.6;
       if (index !== activeRef.current) onChange(index);
     } else if (mode.current === "tap" && event.type === "pointerup") {
       const index = tabAt(toBarX(event.clientX));
