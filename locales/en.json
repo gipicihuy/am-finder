@@ -93,7 +93,7 @@
     "faqTitle": "FAQ",
     "faq": [
       {"q": "Why are preset links sometimes not found?", "a": "AM Finder can only find preset links that are actually written in the video description, bio, comments or replies. If the creator didn't include one, comments are turned off, or the video is private or deleted, nothing can be found.", "href": ""},
-      {"q": "Is there an APK version of AM Finder?", "a": "Yes. You can get it from the [download page].", "href": "/download"},
+      {"q": "Is there an APK version of AM Finder?", "a": "Yes. You can download it [here].", "href": "/download"},
       {"q": "Is AM Finder free?", "a": "Yes, it's free to use and you don't need an account.", "href": ""},
       {"q": "Do you sell the AM Finder API?", "a": "Yes, the API is available for purchase. Message the developer on [Telegram] for details and pricing.", "href": "https://t.me/givyo"},
       {"q": "How accurate are the results?", "a": "It depends on the source. AM Finder only extracts links that really exist on the video, so accuracy depends on what the creator posted. Missing, expired or mistyped links will affect the result.", "href": ""}
