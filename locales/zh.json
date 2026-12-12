@@ -93,11 +93,11 @@
     "supportedTitle": "支持的链接",
     "faqTitle": "常见问题",
     "faq": [
-      {"q": "为什么有时找不到预设链接？", "a": "AM Finder 只能找到视频简介、个人简介、评论或回复中真实存在的预设链接。如果作者没有留下链接、评论被关闭，或视频为私密或已删除，就无法找到。", "linkLabel": "", "href": ""},
-      {"q": "有 AM Finder 的 APK 版本吗？", "a": "有。你可以在下载页面获取。", "linkLabel": "打开下载页面", "href": "/download"},
-      {"q": "AM Finder 免费吗？", "a": "免费，无需注册账号即可使用。", "linkLabel": "", "href": ""},
-      {"q": "AM Finder 的 API 出售吗？", "a": "是的，API 可以购买。请通过 Telegram 联系开发者了解详情和价格。", "linkLabel": "在 Telegram 联系", "href": "https://t.me/givyo"},
-      {"q": "结果准确吗？", "a": "这取决于来源。AM Finder 只提取视频上真实存在的链接，所以准确度取决于作者发布的内容。链接缺失、过期或写错都会影响结果。", "linkLabel": "", "href": ""}
+      {"q": "为什么有时找不到预设链接？", "a": "AM Finder 只能找到视频简介、个人简介、评论或回复中真实存在的预设链接。如果作者没有留下链接、评论被关闭，或视频为私密或已删除，就无法找到。", "href": ""},
+      {"q": "有 AM Finder 的 APK 版本吗？", "a": "有。你可以在[下载页面]获取。", "href": "/download"},
+      {"q": "AM Finder 免费吗？", "a": "免费，无需注册账号即可使用。", "href": ""},
+      {"q": "AM Finder 的 API 出售吗？", "a": "是的，API 可以购买。请通过 [Telegram] 联系开发者了解详情和价格。", "href": "https://t.me/givyo"},
+      {"q": "结果准确吗？", "a": "这取决于来源。AM Finder 只提取视频上真实存在的链接，所以准确度取决于作者发布的内容。链接缺失、过期或写错都会影响结果。", "href": ""}
     ],
     "howSteps": [
       "粘贴 TikTok 或 YouTube 链接",
