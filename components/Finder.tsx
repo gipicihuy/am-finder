@@ -1,7 +1,7 @@
 "use client";
 
 import { extractVideoUrl, isVideoLink, shortCodeOf, videoIdOf } from "@/lib/tiktok-link";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import type { FindResult } from "@/lib/types";
 import { useUi } from "@/components/LocaleProvider";
@@ -78,10 +78,13 @@ export function Finder({
   initialQuery,
   initialUrl,
   hideTabs = false,
+  idleExtra,
 }: {
   initialMode?: Mode;
   /** Sembunyikan pill "Video URL / Cari Preset" (mode dipilih dari bottom nav). */
   hideTabs?: boolean;
+  /** Konten tambahan di bawah "Langkah-langkah" (tab URL, saat belum ada hasil). */
+  idleExtra?: ReactNode;
   initialQuery?: string;
   /** Link video yang langsung ditempel ke kolom URL waktu komponen ke-mount. */
   initialUrl?: string;
@@ -581,7 +584,10 @@ export function Finder({
       </div>
 
       {phase === "idle" ? (
-        <HowSteps title={ui.states.howTitle} steps={ui.states.howSteps} />
+        <>
+          <HowSteps title={ui.states.howTitle} steps={ui.states.howSteps} />
+          {idleExtra}
+        </>
       ) : null}
 
       {phase === "running" ? (
