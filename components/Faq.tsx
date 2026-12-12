@@ -36,7 +36,7 @@ function Answer({ text, href }: { text: string; href: string }) {
         i % 2 === 1 ? (
           <a
             key={i}
-            className="faq-link"
+            className={telegram ? "faq-link faq-link-badge" : "faq-link"}
             href={href}
             {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
           >
