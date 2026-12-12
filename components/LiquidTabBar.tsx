@@ -149,19 +149,16 @@ interface Motion {
   tb: number;
   s: number;
   vs: number;
-  pv: number;
 }
 
 const STEP = 1 / 240;
 const KX = 420;
-const CX = 2 * 0.68 * Math.sqrt(KX);
-const KS = 300;
-const CS = 2 * 0.3 * Math.sqrt(KS);
-const STRETCH_VEL = 900;
-const STRETCH_ACCEL = 40000;
-const STRETCH_GAIN = 0.32;
+const CX = 2 * 0.72 * Math.sqrt(KX);
+const KS = 230;
+const CS = 2 * 0.4 * Math.sqrt(KS);
+const STRETCH_VEL = 1100;
+const STRETCH_GAIN = 0.14;
 const STRETCH_VOLUME = 0.65;
-const BAR_JELLY = 0.035;
 const KP = 460;
 const CP = 2 * 0.66 * Math.sqrt(KP);
 const KB = 380;
@@ -217,9 +214,7 @@ function TabBar({ tabs, active, onChange }: TabBarProps) {
     tb: 0,
     s: 0,
     vs: 0,
-    pv: 0,
   });
-  const filterRef = useRef<SVGFilterElement | null>(null);
   const mode = useRef<"idle" | "drag" | "tap">("idle");
   const tapIndex = useRef(-1);
   const pulse = useRef<number | null>(null);
@@ -240,40 +235,19 @@ function TabBar({ tabs, active, onChange }: TabBarProps) {
 
     const bc = clamp(m.b, 0, 1.15);
     const bo = clamp(m.b, 0, 1);
-    const bulge = clamp(m.s, 0, 1.3);
     const bar = barRef.current;
-    if (bar) {
-      const origin = 50 - 50 * clamp(m.vx / 800, -1, 1);
-      bar.style.transformOrigin = `${origin}% 50%`;
-      bar.style.transform = `scale(${1 + BAR_GROW * bc + BAR_JELLY * bulge}, ${1 + BAR_GROW * bc})`;
-    }
+    if (bar) bar.style.transform = `scale(${1 + BAR_GROW * bc})`;
     if (tintRef.current) tintRef.current.style.opacity = String(bo);
 
     const pc = clamp(m.p, 0, 1.12);
     const po = clamp(m.p, 0, 1);
-    const jelly = clamp(m.s, -1.2, 1.6);
+    const jelly = clamp(m.s, -1.2, 1.4);
     const sw = 1 + STRETCH_GAIN * jelly;
 
-    const w = lerp(LENS_REST.width, LENS_PRESSED.width, pc) * sw;
+    const w = Math.min(lerp(LENS_REST.width, LENS_PRESSED.width, pc) * sw, LENS_PRESSED.width * 1.18);
     const h = lerp(LENS_REST.height, LENS_PRESSED.height, pc) / Math.pow(sw, STRETCH_VOLUME);
     const left = m.x - w / 2;
     const top = BAR.height / 2 - h / 2;
-
-    if (!filterRef.current) {
-      filterRef.current = document.getElementById(LENS_FILTER_ID) as unknown as SVGFilterElement | null;
-    }
-    const filter = filterRef.current;
-    if (filter) {
-      const fw = w.toFixed(1);
-      const fh = h.toFixed(1);
-      filter.setAttribute("width", fw);
-      filter.setAttribute("height", fh);
-      const image = filter.firstElementChild;
-      if (image) {
-        image.setAttribute("width", fw);
-        image.setAttribute("height", fh);
-      }
-    }
 
     lens.style.left = `${left}px`;
     lens.style.top = `${top}px`;
@@ -326,11 +300,7 @@ function TabBar({ tabs, active, onChange }: TabBarProps) {
         m.p += m.vp * dt;
         m.vb += (-KB * (m.b - m.tb) - CB * m.vb) * dt;
         m.b += m.vb * dt;
-        const speedAbs = Math.abs(m.vx);
-        const accelAbs = dt > 1e-6 ? (speedAbs - m.pv) / dt : 0;
-        m.pv = speedAbs;
-        const stretchTarget =
-          1 - Math.exp(-speedAbs / STRETCH_VEL) + clamp(accelAbs / STRETCH_ACCEL, -0.9, 0.5);
+        const stretchTarget = 1 - Math.exp(-Math.abs(m.vx) / STRETCH_VEL);
         m.vs += (-KS * (m.s - stretchTarget) - CS * m.vs) * dt;
         m.s += m.vs * dt;
         remaining -= dt;
@@ -354,7 +324,6 @@ function TabBar({ tabs, active, onChange }: TabBarProps) {
         m.vb = 0;
         m.s = 0;
         m.vs = 0;
-        m.pv = 0;
         render();
         frame.current = null;
         return;
