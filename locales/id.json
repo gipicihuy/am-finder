@@ -90,7 +90,6 @@
     "shareGroup": "Grup WA",
     "shareTelegram": "Telegram",
     "howTitle": "Langkah-langkah",
-    "supportedTitle": "Link yang didukung",
     "faqTitle": "Pertanyaan umum (FAQ)",
     "faq": [
       {"q": "Kenapa kadang link preset tidak ditemukan?", "a": "AM Finder hanya bisa menemukan link preset yang memang ditulis di deskripsi, bio, komentar, atau balasannya. Kalau pembuat video tidak mencantumkannya, komentar dimatikan, atau videonya diprivat atau sudah dihapus, link-nya tidak akan muncul.", "href": ""},

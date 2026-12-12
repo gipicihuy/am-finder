@@ -588,7 +588,7 @@ export function Finder({
 
       {phase === "idle" ? (
         <>
-          <HowSteps title={ui.states.howTitle} steps={ui.states.howSteps} />
+          <HowSteps title={ui.states.howTitle} steps={ui.states.howSteps} platformLogos />
           {idleExtra}
         </>
       ) : null}
