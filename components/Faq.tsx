@@ -69,7 +69,7 @@ export function Faq({ title, items }: { title: string; items: FaqItem[] }) {
                 onClick={() => setOpenIndex(open ? null : index)}
               >
                 <span className="faq-num">{index + 1}.</span>
-                <span className="faq-q-text">{withBrand(item.q)}</span>
+                <span className="faq-q-text">{item.q}</span>
                 <svg
                   className="faq-chevron"
                   width="18"
