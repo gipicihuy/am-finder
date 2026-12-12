@@ -7466,6 +7466,7 @@ html[data-theme="light"] .lgt-dock {
     inset 0 10px 22px rgba(255, 255, 255, 0.34),
     inset 0 -8px 20px rgba(255, 255, 255, 0.2),
     inset 0 -14px 26px rgba(5, 250, 168, 0.14),
+    inset 0 14px 26px rgba(5, 250, 168, 0.12),
     inset 10px 0 24px rgba(255, 255, 255, 0.12),
     inset -10px 0 24px rgba(255, 255, 255, 0.12);
 }
@@ -7520,6 +7521,7 @@ html[data-theme="light"] .lgt-lens-glass {
     inset 0 10px 22px rgba(255, 255, 255, 0.9),
     inset 0 -8px 20px rgba(255, 255, 255, 0.6),
     inset 0 -14px 26px rgba(4, 180, 120, 0.16),
+    inset 0 14px 26px rgba(4, 180, 120, 0.14),
     inset 10px 0 24px rgba(255, 255, 255, 0.4),
     inset -10px 0 24px rgba(255, 255, 255, 0.4),
     0 6px 18px rgba(15, 23, 42, 0.12);
