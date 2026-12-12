@@ -7356,13 +7356,16 @@ html[data-theme="light"] .lgt-dock {
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  background: rgba(16, 18, 24, 0.5);
+  background:
+    radial-gradient(70% 110% at 50% 135%, rgba(5, 250, 168, 0.2), transparent 70%),
+    rgba(16, 18, 24, 0.5);
   -webkit-backdrop-filter: blur(14px) saturate(1.5);
   backdrop-filter: blur(14px) saturate(1.5);
   box-shadow:
     inset 0 0 0 1.5px rgba(255, 255, 255, 0.2),
     inset 1.5px 3px 4px rgba(255, 255, 255, 0.3),
     inset -1.5px -3px 4px rgba(255, 255, 255, 0.16),
+    inset 0 -10px 24px rgba(5, 250, 168, 0.1),
     0 10px 30px rgba(0, 0, 0, 0.35);
 }
 
@@ -7444,10 +7447,12 @@ html[data-theme="light"] .lgt-dock {
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.115);
+  background:
+    linear-gradient(180deg, rgba(5, 250, 168, 0.2), rgba(5, 250, 168, 0.07)),
+    rgba(255, 255, 255, 0.08);
   box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
-    inset 0 8px 14px rgba(255, 255, 255, 0.04);
+    inset 0 0 0 3px rgba(5, 250, 168, 0.3),
+    inset 0 8px 14px rgba(255, 255, 255, 0.05);
 }
 
 .lgt-lens-glass {
@@ -7455,15 +7460,38 @@ html[data-theme="light"] .lgt-dock {
   inset: 0;
   border-radius: 999px;
   opacity: 0;
-  background: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.08);
   -webkit-backdrop-filter: blur(3px) brightness(1.18) saturate(1.45);
   backdrop-filter: blur(3px) brightness(1.18) saturate(1.45);
   box-shadow:
-    inset 0 0 0 1.5px rgba(255, 255, 255, 0.5),
-    inset 0 3px 8px rgba(255, 255, 255, 0.4),
-    inset 0 -3px 8px rgba(255, 255, 255, 0.24),
-    inset 4px 0 12px rgba(255, 255, 255, 0.14),
-    inset -4px 0 12px rgba(255, 255, 255, 0.14);
+    inset 0 10px 22px rgba(255, 255, 255, 0.34),
+    inset 0 -14px 30px rgba(5, 250, 168, 0.5),
+    inset 16px 0 32px rgba(165, 243, 252, 0.2),
+    inset -16px 0 32px rgba(5, 250, 168, 0.3);
+}
+
+.lgt-lens-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 4.5px;
+  border-radius: inherit;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.95) 0%,
+    #05faa8 38%,
+    #a5f3fc 68%,
+    rgba(255, 255, 255, 0.85) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
 }
 
 @supports (backdrop-filter: url(#lgt-lens-refraction)) {
@@ -7480,11 +7508,11 @@ html[data-theme="light"] .lgt-dock {
 
 .lgt-lens-content .lgt-items,
 .lgt-lens-content .lgt-label {
-  color: #fff;
+  color: var(--accent, #05faa8);
 }
 
 .lgt-lens-content .lgt-item {
-  color: #fff;
+  color: var(--accent, #05faa8);
   transform: scale(var(--mag, 1));
   transform-origin: 50% 50%;
 }
@@ -7505,23 +7533,34 @@ html[data-theme="light"] .lgt-bar-tint {
 }
 
 html[data-theme="light"] .lgt-lens-fill {
-  background: rgba(15, 23, 42, 0.07);
-  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.05);
+  background:
+    linear-gradient(180deg, rgba(4, 180, 120, 0.22), rgba(4, 180, 120, 0.08)),
+    rgba(15, 23, 42, 0.04);
+  box-shadow: inset 0 0 0 3px rgba(4, 180, 120, 0.32);
 }
 
 html[data-theme="light"] .lgt-lens-glass {
   background: rgba(255, 255, 255, 0.3);
   box-shadow:
-    inset 0 0 0 1.5px rgba(255, 255, 255, 0.95),
-    inset 0 3px 8px rgba(255, 255, 255, 0.9),
-    inset 0 -3px 8px rgba(255, 255, 255, 0.6),
-    inset 4px 0 12px rgba(255, 255, 255, 0.4),
-    inset -4px 0 12px rgba(255, 255, 255, 0.4),
+    inset 0 10px 22px rgba(255, 255, 255, 0.9),
+    inset 0 -14px 30px rgba(4, 180, 120, 0.42),
+    inset 16px 0 32px rgba(4, 180, 120, 0.2),
+    inset -16px 0 32px rgba(4, 180, 120, 0.28),
     0 6px 18px rgba(15, 23, 42, 0.12);
+}
+
+html[data-theme="light"] .lgt-lens-glass::after {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 1) 0%,
+    #04b478 38%,
+    #7ddfc4 68%,
+    rgba(255, 255, 255, 0.95) 100%
+  );
 }
 
 html[data-theme="light"] .lgt-lens-content .lgt-items,
 html[data-theme="light"] .lgt-lens-content .lgt-item,
 html[data-theme="light"] .lgt-lens-content .lgt-label {
-  color: #0b0d12;
+  color: var(--accent, #007a59);
 }
