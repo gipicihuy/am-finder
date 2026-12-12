@@ -1108,10 +1108,83 @@ type DownloadState =
   | { status: "success"; kind: "audio" | "video"; isApk?: boolean; filename?: string; id?: number }
   | { status: "error"; kind: "audio" | "video"; message: string };
 
+/** Daftar kartu link preset (dipakai di hasil biasa dan di bottom sheet mode scroll). */
+export function PresetList({ presets }: { presets: PresetLink[] }) {
+  const ui = useUi();
+  const [presetLimit, setPresetLimit] = useState(3);
+  return (
+    <>
+      <div className="preset-list">
+            {presets.slice(0, presetLimit).map((preset) => {
+              const sourceName =
+                preset.source === "saluran WA" || preset.source === "saluran"
+                  ? "Saluran WA"
+                  : preset.source === "telegram"
+                    ? "Telegram"
+                    : null;
+              const metaBits = [
+                sourceName,
+                preset.size,
+                preset.pinned ? ui.result.pinned : null,
+                preset.byAuthor ? ui.result.byAccount : null,
+              ].filter(Boolean);
+              const metaText = metaBits.join(" · ");
+
+              return (
+                <article className="preset-row" key={`${preset.type}-${preset.url}`}>
+                  <div className="preset-top">
+                    <PresetThumb preset={preset} />
+
+                    <div className="preset-body">
+                      <h3 className="preset-title">{presetLabel(preset, ui)}</h3>
+                      <div className="preset-meta-line">
+                        <span className="badge badge-type">{presetTypeLabel(preset)}</span>
+                        {metaText ? <span className="preset-meta-text">{metaText}</span> : null}
+                      </div>
+                      {preset.detail ? <p className="preset-detail">{preset.detail}</p> : null}
+
+                      <div className="preset-field">
+                        <span className="preset-field-url" title={preset.url}>
+                          {preset.url}
+                        </span>
+                        <CopyButton url={preset.url} variant="icon" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <a className="btn-open" href={preset.url} target="_blank" rel="noopener noreferrer">
+                    {preset.type === "5mb" ? <OpenIcon /> : <DownloadIcon />}
+                    {preset.type === "5mb"
+                      ? ui.buttons.openPreset
+                      : preset.type === "sound"
+                        ? "Unduh Audio"
+                        : preset.type === "font"
+                          ? "Unduh Font"
+                          : preset.type === "bahan"
+                            ? "Unduh Bahan"
+                            : ui.buttons.openFile}
+                  </a>
+                </article>
+              );
+            })}
+          </div>
+
+          {presets.length > presetLimit && (
+            <button
+              type="button"
+              className="btn-show-more"
+              onClick={() => setPresetLimit((limit) => limit + 3)}
+            >
+              {ui.result.showMore}
+            </button>
+          )}
+    </>
+  );
+}
+
 export function ResultView({ result }: { result: FindResult }) {
   const ui = useUi();
   const [allowMotion, setAllowMotion] = useState(true);
-  const [presetLimit, setPresetLimit] = useState(3);
   const [downloadState, setDownloadState] = useState<DownloadState>({ status: "idle" });
   const [audioBusy, setAudioBusy] = useState(false);
   const [audioError, setAudioError] = useState("");
@@ -1202,7 +1275,6 @@ export function ResultView({ result }: { result: FindResult }) {
   }, []);
 
   useEffect(() => {
-    setPresetLimit(3);
     downloadSeq.current += 1;
     clearSuccessTimer();
     setDownloadState({ status: "idle" });
@@ -1869,70 +1941,7 @@ export function ResultView({ result }: { result: FindResult }) {
             </h2>
           </div>
 
-          <div className="preset-list">
-            {presets.slice(0, presetLimit).map((preset) => {
-              const sourceName =
-                preset.source === "saluran WA" || preset.source === "saluran"
-                  ? "Saluran WA"
-                  : preset.source === "telegram"
-                    ? "Telegram"
-                    : null;
-              const metaBits = [
-                sourceName,
-                preset.size,
-                preset.pinned ? ui.result.pinned : null,
-                preset.byAuthor ? ui.result.byAccount : null,
-              ].filter(Boolean);
-              const metaText = metaBits.join(" · ");
-
-              return (
-                <article className="preset-row" key={`${preset.type}-${preset.url}`}>
-                  <div className="preset-top">
-                    <PresetThumb preset={preset} />
-
-                    <div className="preset-body">
-                      <h3 className="preset-title">{presetLabel(preset, ui)}</h3>
-                      <div className="preset-meta-line">
-                        <span className="badge badge-type">{presetTypeLabel(preset)}</span>
-                        {metaText ? <span className="preset-meta-text">{metaText}</span> : null}
-                      </div>
-                      {preset.detail ? <p className="preset-detail">{preset.detail}</p> : null}
-
-                      <div className="preset-field">
-                        <span className="preset-field-url" title={preset.url}>
-                          {preset.url}
-                        </span>
-                        <CopyButton url={preset.url} variant="icon" />
-                      </div>
-                    </div>
-                  </div>
-
-                  <a className="btn-open" href={preset.url} target="_blank" rel="noopener noreferrer">
-                    {preset.type === "5mb" ? <OpenIcon /> : <DownloadIcon />}
-                    {preset.type === "5mb"
-                      ? ui.buttons.openPreset
-                      : preset.type === "sound"
-                        ? "Unduh Audio"
-                        : preset.type === "font"
-                          ? "Unduh Font"
-                          : preset.type === "bahan"
-                            ? "Unduh Bahan"
-                            : ui.buttons.openFile}
-                  </a>
-                </article>
-              );
-            })}
-          </div>
-
-          {presets.length > presetLimit && (
-            <button
-              type="button"
-              className="btn-show-more"
-              onClick={() => setPresetLimit((limit) => limit + 3)}
-            >
-              {ui.result.showMore}
-            </button>
-          )}
+          <PresetList key={result.input || result.videoId || "p"} presets={presets} />
       </section>
     </>
   );
