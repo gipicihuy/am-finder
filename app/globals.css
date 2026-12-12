@@ -948,6 +948,18 @@ html[data-theme="light"] body::before {
   border-radius: 6px;
 }
 
+.faq-num {
+  flex: none;
+  min-width: 1.4em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.faq-q-text {
+  flex: 1;
+  min-width: 0;
+}
+
 .faq-chevron {
   flex: none;
   color: var(--muted);
@@ -959,7 +971,7 @@ html[data-theme="light"] body::before {
 }
 
 .faq-a {
-  padding: 0 0 14px;
+  padding: 0 0 14px calc(1.4em + 12px);
   font-size: 14px;
   line-height: 1.6;
   color: var(--text-soft);
@@ -970,10 +982,10 @@ html[data-theme="light"] body::before {
 }
 
 .faq-link {
-  display: inline-block;
-  margin-top: 8px;
   font-weight: 600;
   color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .state-miss {
