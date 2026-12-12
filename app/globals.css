@@ -872,6 +872,49 @@ html[data-theme="light"] body::before {
   line-height: 1;
 }
 
+.supported {
+  margin-top: 12px;
+}
+
+.supported-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.supported-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-soft);
+  background: color-mix(in srgb, var(--text-soft) 7%, transparent);
+}
+
+.supported-chip svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  color: var(--accent);
+}
+
+.supported-ex {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-soft);
+  opacity: 0.85;
+  overflow-wrap: anywhere;
+}
+
 .state-miss {
   margin-top: 20px;
   border: 1px solid var(--danger-border);

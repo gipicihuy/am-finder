@@ -6,6 +6,7 @@ import { HistoryView } from "@/components/HistoryView";
 import { LiquidTabBar, type LiquidTabDefinition } from "@/components/LiquidTabBar";
 import { useUi } from "@/components/LocaleProvider";
 import { SectionOrnament } from "@/components/Ornament";
+import { SupportedLinks } from "@/components/SupportedLinks";
 
 type NavId = "url" | "search" | "history";
 
@@ -137,7 +138,12 @@ export function DemoBottomNavView() {
             </span>
             {ui.home.title}
           </h1>
-          <Finder key={active} hideTabs initialMode={active === "search" ? "search" : "url"} />
+          <Finder
+            key={active}
+            hideTabs
+            initialMode={active === "search" ? "search" : "url"}
+            idleExtra={active === "url" ? <SupportedLinks title={ui.states.supportedTitle} /> : null}
+          />
         </>
       )}
 
