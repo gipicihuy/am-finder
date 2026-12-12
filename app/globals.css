@@ -7464,34 +7464,12 @@ html[data-theme="light"] .lgt-dock {
   -webkit-backdrop-filter: blur(3px) brightness(1.18) saturate(1.45);
   backdrop-filter: blur(3px) brightness(1.18) saturate(1.45);
   box-shadow:
+    inset 0 0 0 3px rgba(255, 255, 255, 0.45),
     inset 0 10px 22px rgba(255, 255, 255, 0.34),
-    inset 0 -14px 30px rgba(5, 250, 168, 0.5),
-    inset 16px 0 32px rgba(165, 243, 252, 0.2),
-    inset -16px 0 32px rgba(5, 250, 168, 0.3);
-}
-
-.lgt-lens-glass::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  padding: 4.5px;
-  border-radius: inherit;
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.95) 0%,
-    #05faa8 38%,
-    #a5f3fc 68%,
-    rgba(255, 255, 255, 0.85) 100%
-  );
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  pointer-events: none;
+    inset 0 -8px 20px rgba(255, 255, 255, 0.2),
+    inset 0 -14px 26px rgba(5, 250, 168, 0.14),
+    inset 10px 0 24px rgba(255, 255, 255, 0.12),
+    inset -10px 0 24px rgba(255, 255, 255, 0.12);
 }
 
 @supports (backdrop-filter: url(#lgt-lens-refraction)) {
@@ -7508,11 +7486,11 @@ html[data-theme="light"] .lgt-dock {
 
 .lgt-lens-content .lgt-items,
 .lgt-lens-content .lgt-label {
-  color: var(--accent, #05faa8);
+  color: #fff;
 }
 
 .lgt-lens-content .lgt-item {
-  color: var(--accent, #05faa8);
+  color: #fff;
   transform: scale(var(--mag, 1));
   transform-origin: 50% 50%;
 }
@@ -7542,25 +7520,17 @@ html[data-theme="light"] .lgt-lens-fill {
 html[data-theme="light"] .lgt-lens-glass {
   background: rgba(255, 255, 255, 0.3);
   box-shadow:
+    inset 0 0 0 3px rgba(255, 255, 255, 0.95),
     inset 0 10px 22px rgba(255, 255, 255, 0.9),
-    inset 0 -14px 30px rgba(4, 180, 120, 0.42),
-    inset 16px 0 32px rgba(4, 180, 120, 0.2),
-    inset -16px 0 32px rgba(4, 180, 120, 0.28),
+    inset 0 -8px 20px rgba(255, 255, 255, 0.6),
+    inset 0 -14px 26px rgba(4, 180, 120, 0.16),
+    inset 10px 0 24px rgba(255, 255, 255, 0.4),
+    inset -10px 0 24px rgba(255, 255, 255, 0.4),
     0 6px 18px rgba(15, 23, 42, 0.12);
-}
-
-html[data-theme="light"] .lgt-lens-glass::after {
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 1) 0%,
-    #04b478 38%,
-    #7ddfc4 68%,
-    rgba(255, 255, 255, 0.95) 100%
-  );
 }
 
 html[data-theme="light"] .lgt-lens-content .lgt-items,
 html[data-theme="light"] .lgt-lens-content .lgt-item,
 html[data-theme="light"] .lgt-lens-content .lgt-label {
-  color: var(--accent, #007a59);
+  color: #0b0d12;
 }
