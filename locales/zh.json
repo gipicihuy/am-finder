@@ -90,7 +90,6 @@
     "shareGroup": "WA 群组",
     "shareTelegram": "Telegram",
     "howTitle": "操作步骤",
-    "supportedTitle": "支持的链接",
     "faqTitle": "常见问题",
     "faq": [
       {"q": "为什么有时找不到预设链接？", "a": "AM Finder 只能找到视频简介、个人简介、评论或回复中真实存在的预设链接。如果作者没有留下链接、评论被关闭，或视频为私密或已删除，就无法找到。", "href": ""},

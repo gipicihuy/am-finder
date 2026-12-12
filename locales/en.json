@@ -90,7 +90,6 @@
     "shareGroup": "WA Group",
     "shareTelegram": "Telegram",
     "howTitle": "Step by step",
-    "supportedTitle": "Supported links",
     "faqTitle": "FAQ",
     "faq": [
       {"q": "Why are preset links sometimes not found?", "a": "AM Finder can only find preset links that are actually written in the video description, bio, comments or replies. If the creator didn't include one, comments are turned off, or the video is private or deleted, nothing can be found.", "href": ""},
