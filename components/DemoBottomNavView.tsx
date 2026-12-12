@@ -137,7 +137,7 @@ export function DemoBottomNavView() {
             </span>
             {ui.home.title}
           </h1>
-          <Finder key={active} initialMode={active === "search" ? "search" : "url"} />
+          <Finder key={active} hideTabs initialMode={active === "search" ? "search" : "url"} />
         </>
       )}
 

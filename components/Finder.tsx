@@ -77,8 +77,11 @@ export function Finder({
   initialMode,
   initialQuery,
   initialUrl,
+  hideTabs = false,
 }: {
   initialMode?: Mode;
+  /** Sembunyikan pill "Video URL / Cari Preset" (mode dipilih dari bottom nav). */
+  hideTabs?: boolean;
   initialQuery?: string;
   /** Link video yang langsung ditempel ke kolom URL waktu komponen ke-mount. */
   initialUrl?: string;
@@ -293,6 +296,8 @@ export function Finder({
   function chooseMode(next: Mode) {
     if (mode === next) return;
     setMode(next);
+    // Tanpa pill, ganti mode datang dari bottom nav yang mengurus halamannya sendiri.
+    if (hideTabs) return;
     // Alamat ikut tab (/ buat URL Video, /search buat Cari Preset). Pakai
     // pushState biasa, bukan router, supaya komponen tetap hidup dan panel yang
     // satunya nggak ke-reset. Next tetap sinkron sendiri lewat ACTION_RESTORE.
@@ -438,40 +443,42 @@ export function Finder({
   return (
     <>
       <LiquidGlassDefs />
-      <div
-        ref={tabsRef}
-        className="mode-tabs"
-        data-mode={mode}
-        role="tablist"
-        aria-label={ui.finder.tabsLabel}
-        {...tabsProps}
-      >
-        <LiquidGlassPill />
-        <button
-          type="button"
-          role="tab"
-          id="tab-url"
-          aria-selected={mode === "url"}
-          aria-controls="panel-url"
-          className="mode-tab"
-          onClick={() => chooseMode("url")}
+      {hideTabs ? null : (
+        <div
+          ref={tabsRef}
+          className="mode-tabs"
+          data-mode={mode}
+          role="tablist"
+          aria-label={ui.finder.tabsLabel}
+          {...tabsProps}
         >
-          <UrlIcon />
-          {ui.finder.tabUrl}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          id="tab-search"
-          aria-selected={mode === "search"}
-          aria-controls="panel-search"
-          className="mode-tab"
-          onClick={() => chooseMode("search")}
-        >
-          <SearchPresetIcon />
-          {ui.finder.tabSearch}
-        </button>
-      </div>
+          <LiquidGlassPill />
+          <button
+            type="button"
+            role="tab"
+            id="tab-url"
+            aria-selected={mode === "url"}
+            aria-controls="panel-url"
+            className="mode-tab"
+            onClick={() => chooseMode("url")}
+          >
+            <UrlIcon />
+            {ui.finder.tabUrl}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-search"
+            aria-selected={mode === "search"}
+            aria-controls="panel-search"
+            className="mode-tab"
+            onClick={() => chooseMode("search")}
+          >
+            <SearchPresetIcon />
+            {ui.finder.tabSearch}
+          </button>
+        </div>
+      )}
 
       {mode === "url" ? (
         <p className="page-sub" data-nosnippet>
