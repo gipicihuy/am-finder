@@ -91,6 +91,14 @@
     "shareTelegram": "Telegram",
     "howTitle": "Langkah-langkah",
     "supportedTitle": "Link yang didukung",
+    "faqTitle": "Pertanyaan umum",
+    "faq": [
+      {"q": "Kenapa kadang link preset tidak ditemukan?", "a": "AM Finder hanya bisa menemukan link preset yang memang ditulis di deskripsi, bio, komentar, atau balasannya. Kalau pembuat video tidak mencantumkannya, komentar dimatikan, atau videonya diprivat atau sudah dihapus, link-nya tidak akan muncul.", "linkLabel": "", "href": ""},
+      {"q": "Apakah ada AM Finder versi APK?", "a": "Ada. Kamu bisa mengunduhnya lewat halaman unduhan.", "linkLabel": "Buka halaman unduhan", "href": "/download"},
+      {"q": "Apakah AM Finder gratis?", "a": "Ya, gratis dipakai dan kamu tidak perlu membuat akun.", "linkLabel": "", "href": ""},
+      {"q": "Apakah API AM Finder dijual?", "a": "Ya, API-nya dijual. Hubungi pengembang lewat Telegram untuk detail dan harganya.", "linkLabel": "Hubungi di Telegram", "href": "https://t.me/givyo"},
+      {"q": "Seberapa akurat hasilnya?", "a": "Tergantung dari sumbernya. AM Finder hanya mengambil link yang benar-benar ada di video, jadi akurasinya bergantung pada apa yang ditulis pembuat video. Link yang tidak dicantumkan, sudah kedaluwarsa, atau salah ketik akan memengaruhi hasil.", "linkLabel": "", "href": ""}
+    ],
     "howSteps": [
       "Tempel link TikTok atau YouTube",
       "AM Preset Finder memindai video, bio, dan komentarnya",
