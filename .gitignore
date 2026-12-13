@@ -30,3 +30,8 @@ dist/
 *.jks
 *.keystore
 tmp/
+
+# Penyimpanan permanen feed Jelajah (SQLite, dibangun ulang dari cache/scraper)
+data/jelajah.sqlite
+data/jelajah.sqlite-wal
+data/jelajah.sqlite-shm
