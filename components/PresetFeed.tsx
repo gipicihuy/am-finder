@@ -245,8 +245,16 @@ export function PresetFeed({
             });
           }
         }
-      } else if (!el.paused) {
-        el.pause();
+      } else {
+        if (!el.paused) el.pause();
+        // video yang ditinggalkan diulang dari awal begitu dikunjungi lagi
+        if (el.currentTime > 0) {
+          try {
+            el.currentTime = 0;
+          } catch {
+            /* belum bisa di-seek */
+          }
+        }
       }
     });
   }
