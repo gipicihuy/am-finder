@@ -339,13 +339,15 @@ type DlState = { kind: MediaKind; status: "busy" | "ok" | "error"; message?: str
 
 const MenuSheet = memo(function MenuSheet({
   item,
+  soundOff,
   onClosed,
-  onRescan,
+  onToggleSound,
   onDownload,
 }: {
   item: FeedItem;
+  soundOff: boolean;
   onClosed: () => void;
-  onRescan: () => void;
+  onToggleSound: () => void;
   onDownload: (kind: MediaKind) => Promise<{ ok: boolean; message?: string }>;
 }) {
   const ui = useUi();
@@ -447,18 +449,25 @@ const MenuSheet = memo(function MenuSheet({
   const tiles: { key: string; label: string; icon: React.ReactNode; run: () => void; disabled?: boolean; busy?: boolean; hot?: boolean }[] = [
     dlTile("video", ui.search.menuDownloadVideo, <Ico><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></Ico>),
     dlTile("audio", ui.search.menuDownloadSong, <Ico><path d="M9 18V6l10-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm10-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /></Ico>),
-    {
-      key: "copy",
-      label: copied ? ui.buttons.copied : ui.search.menuCopyLink,
-      icon: copied ? <Ico><path d="m5 12.5 4.5 4.5L19 7.5" /></Ico> : <Ico><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" /></Ico>,
-      run: () => void onCopy(),
-    },
-    { key: "share", label: ui.search.menuShare, icon: <Ico><path d="M12 16V4m0 0-4 4m4-4 4 4M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6" /></Ico>, run: () => void onShare() },
+    { key: "share", label: copied ? ui.buttons.copied : ui.search.menuShare, icon: <Ico><path d="M12 16V4m0 0-4 4m4-4 4 4M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6" /></Ico>, run: () => void onShare() },
   ];
 
   const rows: { key: string; title: string; sub: string; icon: React.ReactNode; run: () => void }[] = [
     { key: "open", title: ui.search.menuOpenTikTok, sub: ui.search.menuOpenTikTokDesc, icon: <Ico size={22}><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></Ico>, run: onOpen },
-    { key: "rescan", title: ui.search.menuRescan, sub: ui.search.menuRescanDesc, icon: <Ico size={22}><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></Ico>, run: onRescan },
+    {
+      key: "sound",
+      title: soundOff ? ui.result.unmute : ui.result.mute,
+      sub: soundOff ? ui.search.menuUnmuteDesc : ui.search.menuMuteDesc,
+      icon: soundOff ? (
+        <Ico size={22}><path d="M11 5 6 9H3v6h3l5 4V5Z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /></Ico>
+      ) : (
+        <Ico size={22}><path d="M11 5 6 9H3v6h3l5 4V5Z" /><path d="m17 9 5 6m0-6-5 6" /></Ico>
+      ),
+      run: () => {
+        onToggleSound();
+        close();
+      },
+    },
   ];
 
   return (
@@ -532,6 +541,8 @@ export function PresetFeed({
   const activeRef = useRef(startIndex);
   const [active, setActive] = useState(startIndex);
   const [userPaused, setUserPaused] = useState(false);
+  const [soundOff, setSoundOff] = useState(false);
+  const soundOffRef = useRef(false);
   const [ratios, setRatios] = useState<Record<string, number>>({});
   const elsRef = useRef<Record<number, HTMLVideoElement>>({});
   const adoptHostRef = useRef<HTMLDivElement | null>(null);
@@ -611,6 +622,7 @@ export function PresetFeed({
   // ----- putar hanya video aktif; sisanya dijeda -----
   function applyPlayback() {
     Object.entries(elsRef.current).forEach(([key, el]) => {
+      if (soundOffRef.current && !el.muted) el.muted = true;
       const should = Number(key) === activeRef.current && !pausedRef.current;
       if (should) {
         if (el.paused) {
@@ -785,10 +797,20 @@ export function PresetFeed({
     return () => io.disconnect();
   }, [total]);
 
-  // ----- ketuk video: putar / jeda (tanpa fitur mute) -----
+  // ----- Matikan / nyalakan suara dari menu meatball, berlaku untuk semua video di feed -----
+  const toggleSound = useCallback(() => {
+    const next = !soundOffRef.current;
+    soundOffRef.current = next;
+    setSoundOff(next);
+    Object.values(elsRef.current).forEach((el) => {
+      el.muted = next;
+    });
+  }, []);
+
+  // ----- ketuk video: putar / jeda -----
   const togglePlay = useCallback(() => {
     const el = elsRef.current[activeRef.current];
-    if (el?.muted) {
+    if (el?.muted && !soundOffRef.current) {
       // autoplay sempat dibisukan browser: ketukan pertama membunyikan
       el.muted = false;
       if (!el.paused) return;
@@ -890,18 +912,6 @@ export function PresetFeed({
         ? v?.music?.title || v?.title || item.snippet || ""
         : v?.description || v?.title || item.snippet || "";
     return downloadMedia(kind, id, title, ui);
-  }
-
-  function rescan(item: FeedItem) {
-    const url = item.url;
-    sourcesRef.current[url]?.close();
-    delete sourcesRef.current[url];
-    const next = { ...lookupsRef.current };
-    delete next[url];
-    lookupsRef.current = next;
-    setLookups(next);
-    setMenuUrl(null);
-    void getPreset(item);
   }
 
   function showResult(url: string, result: FindResult) {
@@ -1046,8 +1056,9 @@ export function PresetFeed({
         <MenuSheet
           key={menuItem.url}
           item={menuItem}
+          soundOff={soundOff}
           onClosed={() => setMenuUrl(null)}
-          onRescan={() => rescan(menuItem)}
+          onToggleSound={toggleSound}
           onDownload={(kind) => menuDownload(menuItem, kind)}
         />
       ) : null}
