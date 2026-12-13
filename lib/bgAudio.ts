@@ -24,6 +24,7 @@ export function setBgAudio(on: boolean): void {
     /* penyimpanan tidak tersedia */
   }
   syncBgAudioToNative();
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("am-bg-audio-change"));
 }
 
 export function syncBgAudioToNative(): void {
@@ -43,18 +44,56 @@ function isNativeApp(): boolean {
   return nativeBridge() !== undefined;
 }
 
+let prepared: { el: HTMLAudioElement; src: string } | null = null;
+
+function discardPrepared(): void {
+  if (!prepared) return;
+  prepared.el.removeAttribute("src");
+  prepared.el.load();
+  prepared = null;
+}
+
+/**
+ * Siapkan <audio> untuk video aktif selagi tab masih terlihat. Chrome HP sering menolak
+ * (atau tidak sempat) memuat dan memutar audio baru setelah tab disembunyikan, jadi
+ * elemennya harus sudah termuat sebelum itu.
+ */
+export function prepareAudio(video: HTMLVideoElement | null | undefined): void {
+  if (!video || isNativeApp() || !isBgAudioOn()) {
+    discardPrepared();
+    return;
+  }
+  const src = video.currentSrc || video.src;
+  if (!src) return;
+  if (prepared?.src === src) return;
+  discardPrepared();
+  const el = new Audio();
+  el.preload = "auto";
+  el.loop = true;
+  el.src = src;
+  el.load();
+  prepared = { el, src };
+}
+
 /** Tab disembunyikan: lanjutkan suara video lewat <audio> dari sumber & posisi yang sama. */
 export function handoffToAudio(video: HTMLVideoElement | null | undefined): void {
   if (!video || isNativeApp() || !isBgAudioOn()) return;
   const src = video.currentSrc || video.src;
   if (!src) return;
   stopAudioHandoff();
-  const audio = new Audio();
-  audio.preload = "auto";
-  audio.loop = true;
-  audio.src = src;
+  let audio: HTMLAudioElement;
+  if (prepared && prepared.src === src) {
+    audio = prepared.el;
+    prepared = null;
+  } else {
+    discardPrepared();
+    audio = new Audio();
+    audio.preload = "auto";
+    audio.loop = true;
+    audio.src = src;
+  }
   const start = video.currentTime;
-  const begin = () => {
+  const go = () => {
     try {
       audio.currentTime = start;
     } catch {
@@ -67,8 +106,9 @@ export function handoffToAudio(video: HTMLVideoElement | null | undefined): void
       },
     );
   };
-  if (audio.readyState >= 1) begin();
-  else audio.addEventListener("loadedmetadata", begin, { once: true });
+  // Panggil play() langsung di handler (bukan menunggu event) selagi izin pemutaran masih sah.
+  go();
+  if (audio.readyState < 1) audio.addEventListener("loadedmetadata", go, { once: true });
   bgAudioEl = audio;
   try {
     if ("mediaSession" in navigator) {
@@ -97,6 +137,7 @@ export function handoffBackToVideo(video: HTMLVideoElement | null | undefined): 
 }
 
 export function stopAudioHandoff(): void {
+  discardPrepared();
   if (!bgAudioEl) return;
   bgAudioEl.pause();
   bgAudioEl.removeAttribute("src");

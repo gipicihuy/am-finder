@@ -1,6 +1,6 @@
 "use client";
 
-import { handoffBackToVideo, handoffToAudio, isBgAudioOn, setBgAudio, stopAudioHandoff, syncBgAudioToNative } from "@/lib/bgAudio";
+import { handoffBackToVideo, handoffToAudio, isBgAudioOn, prepareAudio, setBgAudio, stopAudioHandoff, syncBgAudioToNative } from "@/lib/bgAudio";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FindResult } from "@/lib/types";
 import { PresetList } from "@/components/ResultView";
@@ -771,11 +771,20 @@ export function PresetFeed({
       } else {
         handoffBackToVideo(elsRef.current[activeRef.current]);
         applyPlaybackRef.current();
+        prep();
       }
     };
+    const prep = () => {
+      if (!document.hidden) prepareAudio(elsRef.current[activeRef.current]);
+    };
+    prep();
+    const prepTimer = window.setInterval(prep, 1500);
+    window.addEventListener("am-bg-audio-change", prep);
     document.addEventListener("visibilitychange", onVis);
     return () => {
       document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("am-bg-audio-change", prep);
+      window.clearInterval(prepTimer);
       stopHandoff();
     };
   }, []);
