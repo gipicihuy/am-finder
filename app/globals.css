@@ -8188,26 +8188,27 @@ body[data-feed-open] .lgt-dock {
 
 .feed-menu-row-notewrap {
   display: block;
-  margin-top: 4px;
+  margin-top: 5px;
   font-size: 12.5px;
-  line-height: 1.8;
+  line-height: 1.3;
 }
 
-/* Inline: latar hanya setebal teksnya, ikut membungkus per baris */
+/* Satu chip utuh: kalau sempit, seluruh chip yang membungkus, bukan teksnya terpotong per baris */
 .feed-menu-row-note {
-  padding: 2px 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 8px;
   border-radius: 6px;
   background: rgba(250, 204, 21, 0.14);
   color: #fcd34d;
   font-weight: 500;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
+  white-space: nowrap;
 }
 
 .feed-menu-row-note svg {
-  display: inline-block;
-  vertical-align: -2px;
-  margin-right: 5px;
+  flex: none;
 }
 
 /* Baris terkunci: teks tetap terang, hanya switch yang diredupkan */

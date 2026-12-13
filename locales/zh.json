@@ -283,7 +283,7 @@
     "menuMuteDesc": "将当前播放的视频静音",
     "menuBgAudio": "后台音频",
     "menuBgAudioDesc": "应用在后台时继续播放音频",
-    "menuBgAudioWebWarn": "仅可在 AM Finder 应用中使用",
+    "menuBgAudioWebWarn": "仅限 AM Finder 应用",
     "menuSave": "收藏",
     "menuSaved": "已收藏",
     "menuDownloadVideo": "下载视频",

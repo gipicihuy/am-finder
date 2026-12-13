@@ -283,7 +283,7 @@
     "menuMuteDesc": "Silence the video that is playing",
     "menuBgAudio": "Background Audio",
     "menuBgAudioDesc": "Keep audio playing while the app is in the background",
-    "menuBgAudioWebWarn": "Only available in the AM Finder app",
+    "menuBgAudioWebWarn": "AM Finder app only",
     "menuSave": "Save",
     "menuSaved": "Saved",
     "menuDownloadVideo": "Download video",
