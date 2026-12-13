@@ -9,6 +9,7 @@ import BrandScan from "./BrandScan";
 import { FoundToast } from "@/components/FoundToast";
 import { NoticeModal } from "@/components/NoticeModal";
 import { GridIcon, ListIcon, SectionOrnament } from "@/components/Ornament";
+import { CandSkeleton } from "@/components/CandSkeleton";
 import { LiquidGlassDefs, LiquidGlassPill, useLiquidGlassTabs } from "@/components/LiquidGlassTabs";
 
 const VIEW_KEY = "amfinder:view";
@@ -458,6 +459,7 @@ type SearchTestProps = {
   onQueryChange?: (query: string) => void;
   /** Hanya /demo-nav: ketuk kartu hasil membuka mode scroll vertikal, bukan halaman detail. */
   feedMode?: boolean;
+  onSeeMoreExplore?: () => void;
 };
 
 function isUrlExpired(url?: string): boolean {
@@ -471,6 +473,7 @@ export default function SearchTest({
   initialQuery = "",
   onQueryChange,
   feedMode = false,
+  onSeeMoreExplore,
 }: SearchTestProps = {}) {
   const ui = useUi();
   const [q, setQ] = useState("");
@@ -532,10 +535,10 @@ export default function SearchTest({
   }
   const [details, setDetails] = useState<Record<string, Detail>>({});
   const [explorePresets, setExplorePresets] = useState<ExplorePresetItem[]>([]);
-  const [exploreLimit, setExploreLimit] = useState(6);
+  const [exploreLimit, setExploreLimit] = useState(onSeeMoreExplore ? 4 : 6);
   const [exploreLoading, setExploreLoading] = useState(false);
   const explorePresetsRef = useRef<ExplorePresetItem[]>([]);
-  const exploreLimitRef = useRef(6);
+  const exploreLimitRef = useRef(onSeeMoreExplore ? 4 : 6);
   const exploreDeckRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -2479,7 +2482,11 @@ export default function SearchTest({
                     })}
                   </div>
 
-                  {explorePresets.length > exploreLimit && (
+                  {onSeeMoreExplore ? (
+                    <button type="button" className="btn-show-more" onClick={onSeeMoreExplore}>
+                      {ui.search.exploreSeeMore}
+                    </button>
+                  ) : explorePresets.length > exploreLimit ? (
                     <button
                       type="button"
                       className="btn-show-more"
@@ -2487,14 +2494,26 @@ export default function SearchTest({
                     >
                       {ui.search.showMore}
                     </button>
-                  )}
+                  ) : null}
                 </section>
               ) : exploreLoading ? (
-                <div className="cand-deck is-grid" aria-hidden="true">
-                  {[...Array(4)].map((_, i) => (
-                    <div key={i} className="cand-tile cand-skeleton" />
-                  ))}
-                </div>
+                <section className="explore-section" aria-hidden="true">
+                  <div className="section-head explore-head">
+                    <div className="explore-title-wrap">
+                      <h2 className="section-title">
+                        <span className="section-ornament">
+                          <SectionOrnament />
+                        </span>
+                        {ui.search.exploreTitle}
+                      </h2>
+                    </div>
+                  </div>
+                  <div className="cand-deck is-grid">
+                    {Array.from({ length: 4 }, (_, i) => (
+                      <CandSkeleton key={i} />
+                    ))}
+                  </div>
+                </section>
               ) : null}
             </>
           )}

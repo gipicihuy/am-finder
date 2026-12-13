@@ -242,6 +242,7 @@
   "search": {
     "title": "查找预设",
     "exploreTitle": "推荐预设",
+    "exploreSeeMore": "查看更多",
     "exploreSub": "精选热门 Alight Motion 预设，随时可用。",
     "exploreMore": "查看更多",
     "explorePresetsCount": "{count} 个预设",

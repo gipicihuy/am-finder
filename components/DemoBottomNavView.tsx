@@ -170,6 +170,10 @@ export function DemoBottomNavView() {
             hideTabs
             shortPlaceholder
             feedMode
+            onSeeMoreExplore={() => {
+              setActive("jelajah");
+              window.scrollTo({ top: 0 });
+            }}
             initialMode={active === "search" ? "search" : "url"}
             idleExtra={
               active === "url" ? (

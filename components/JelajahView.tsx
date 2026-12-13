@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PresetFeed, type FeedItem } from "@/components/PresetFeed";
+import { CandSkeleton } from "@/components/CandSkeleton";
+import { SectionOrnament } from "@/components/Ornament";
 import { useUi } from "@/components/LocaleProvider";
 import { format } from "@/lib/i18n";
 import { getSecurityToken, withSecurityToken } from "@/lib/anti-scrape-client";
@@ -173,21 +175,29 @@ export function JelajahView() {
     return () => observer.disconnect();
   }, [firstLoaded, items.length, loadMore]);
 
-  // Skeleton saat halaman pertama dimuat.
+  const heading = (
+    <div className="section-head explore-head">
+      <div className="explore-title-wrap">
+        <h2 className="section-title">
+          <span className="section-ornament" aria-hidden="true">
+            <SectionOrnament />
+          </span>
+          {ui.search.exploreTitle}
+        </h2>
+      </div>
+    </div>
+  );
+
   if (!firstLoaded && loading) {
     return (
-      <div className="jelajah-state" role="status" aria-label={ui.search.jelajahLoading}>
-        <div className="jelajah-skeleton" aria-hidden="true">
-          <span className="jelajah-skeleton-bar" />
-          <span className="jelajah-skeleton-meta" />
-          <span className="jelajah-skeleton-meta short" />
+      <section className="jelajah-grid" role="status" aria-label={ui.search.jelajahLoading}>
+        {heading}
+        <div className="cand-deck is-grid">
+          {Array.from({ length: 6 }, (_, i) => (
+            <CandSkeleton key={i} />
+          ))}
         </div>
-        <div className="jelajah-skeleton" aria-hidden="true">
-          <span className="jelajah-skeleton-bar" />
-          <span className="jelajah-skeleton-meta" />
-          <span className="jelajah-skeleton-meta short" />
-        </div>
-      </div>
+      </section>
     );
   }
 
@@ -220,7 +230,7 @@ export function JelajahView() {
   return (
     <>
       <section className="jelajah-grid" aria-label={ui.search.exploreTitle}>
-        <h2 className="jelajah-title">{ui.search.exploreTitle}</h2>
+        {heading}
         <div className="cand-deck is-grid">
           {items.map((item, index) => (
             <button
@@ -258,7 +268,7 @@ export function JelajahView() {
             </button>
           ))}
           {loading
-            ? Array.from({ length: 4 }, (_, i) => <div key={`sk-${i}`} className="cand-tile cand-skeleton" aria-hidden="true" />)
+            ? Array.from({ length: 4 }, (_, i) => <CandSkeleton key={`sk-${i}`} />)
             : null}
         </div>
         <div ref={sentinelRef} className="jelajah-sentinel" aria-hidden="true" />

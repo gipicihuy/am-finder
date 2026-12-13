@@ -81,6 +81,7 @@ export function Finder({
   idleExtra,
   shortPlaceholder = false,
   feedMode = false,
+  onSeeMoreExplore,
 }: {
   initialMode?: Mode;
   /** Sembunyikan pill "Video URL / Cari Preset" (mode dipilih dari bottom nav). */
@@ -91,6 +92,7 @@ export function Finder({
   shortPlaceholder?: boolean;
   /** Hanya /demo-nav: hasil Cari Preset dibuka sebagai mode scroll vertikal. */
   feedMode?: boolean;
+  onSeeMoreExplore?: () => void;
   initialQuery?: string;
   /** Link video yang langsung ditempel ke kolom URL waktu komponen ke-mount. */
   initialUrl?: string;
@@ -503,6 +505,7 @@ export function Finder({
         <SearchTest
           embedded
           feedMode={feedMode}
+          onSeeMoreExplore={onSeeMoreExplore}
           initialQuery={initialQuery}
           onTikTokLink={(link) => {
             setValue(link);
