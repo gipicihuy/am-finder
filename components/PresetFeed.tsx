@@ -90,15 +90,19 @@ function FeedVideo({
   active,
   muted,
   paused,
+  startTime,
   onFail,
 }: {
   item: FeedItem;
   active: boolean;
   muted: boolean;
   paused: boolean;
+  /** Lanjutkan dari detik ini (preview grid yang sedang diputar). */
+  startTime?: number;
   onFail: () => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const seeked = useRef(false);
   const src = item.playUrl;
 
   useEffect(() => {
@@ -150,9 +154,21 @@ function FeedVideo({
       src={src}
       poster={item.thumb || item.thumbFallback}
       playsInline
+      disableRemotePlayback
+      controls={false}
       loop
       muted={muted}
       preload={active ? "auto" : "metadata"}
+      onLoadedMetadata={(e) => {
+        if (!seeked.current && startTime && startTime > 0.3) {
+          seeked.current = true;
+          try {
+            e.currentTarget.currentTime = startTime;
+          } catch {
+            /* belum bisa di-seek */
+          }
+        }
+      }}
       onError={onFail}
     />
   );
@@ -161,10 +177,12 @@ function FeedVideo({
 export function PresetFeed({
   items,
   startIndex,
+  startTime,
   onClose,
 }: {
   items: FeedItem[];
   startIndex: number;
+  startTime?: number;
   onClose: (lastIndex: number) => void;
 }) {
   const ui = useUi();
@@ -477,6 +495,7 @@ export function PresetFeed({
                     active={idx === active}
                     muted={muted}
                     paused={Boolean(sheet) && !sheetClosing}
+                    startTime={idx === startIndex ? startTime : undefined}
                     onFail={() => setFailed((f) => ({ ...f, [item.url]: true }))}
                   />
                 ) : null}

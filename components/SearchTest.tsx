@@ -329,6 +329,7 @@ function CandThumb({
           ref={videoRef}
           src={videoSrc}
           playsInline
+          disableRemotePlayback
           autoPlay
           loop
           onLoadedMetadata={(e) => {
@@ -495,7 +496,19 @@ export default function SearchTest({
   const snapRef = useRef({ q: "", query: "", cands: [] as Candidate[], limit: 3, last: "" });
   const [searchedQuery, setSearchedQuery] = useState("");
   const [openUrl, setOpenUrl] = useState("");
-  const [feed, setFeed] = useState<{ items: FeedItem[]; start: number } | null>(null);
+  const [feed, setFeed] = useState<{ items: FeedItem[]; start: number; time: number } | null>(null);
+
+  /** Hentikan preview grid sebelum masuk feed (supaya tidak dobel suara) dan ambil detiknya. */
+  function takePreviewTime(url: string): number {
+    const v = videoRef.current;
+    let time = 0;
+    if (v && activePlayUrlRef.current === url && Number.isFinite(v.currentTime)) time = v.currentTime;
+    if (v && !v.paused) v.pause();
+    setActivePlayUrl("");
+    activePlayUrlRef.current = "";
+    setIsVideoPlaying(false);
+    return time;
+  }
   const [details, setDetails] = useState<Record<string, Detail>>({});
   const [explorePresets, setExplorePresets] = useState<ExplorePresetItem[]>([]);
   const [exploreLimit, setExploreLimit] = useState(6);
@@ -2373,7 +2386,9 @@ export default function SearchTest({
                           onClick={() => {
                             if (feedMode) {
                               listYRef.current = window.scrollY;
+                              const time = takePreviewTime(item.url);
                               setFeed({
+                                time,
                                 items: explorePresets.slice(0, exploreLimit).map((x) => ({
                                   url: x.url,
                                   handle: x.author,
@@ -2532,7 +2547,9 @@ export default function SearchTest({
                       if (miss) return;
                       if (feedMode) {
                         listYRef.current = window.scrollY;
+                        const time = takePreviewTime(c.url);
                         setFeed({
+                          time,
                           items: cands.slice(0, candLimit).map((x) => ({
                             url: x.url,
                             handle: x.handle,
@@ -2605,6 +2622,7 @@ export default function SearchTest({
         <PresetFeed
           items={feed.items}
           startIndex={feed.start}
+          startTime={feed.time}
           onClose={(last) => {
             const url = feed.items[last]?.url;
             setFeed(null);
