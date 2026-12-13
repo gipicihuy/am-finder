@@ -8188,11 +8188,18 @@ body[data-feed-open] .lgt-dock {
 
 .feed-menu-row-sub.is-warn {
   white-space: normal;
-  color: #f5a524;
+  color: #facc15;
+  font-weight: 500;
 }
 
+/* Baris terkunci: teks tetap terang, hanya switch yang diredupkan */
 .feed-menu-row:disabled:has(.is-warn) {
   cursor: default;
+  opacity: 1;
+}
+
+.feed-menu-row:disabled .feed-menu-switch {
+  opacity: 0.4;
 }
 
 .feed-menu-row-sub.is-error {

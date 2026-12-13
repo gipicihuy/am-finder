@@ -576,7 +576,7 @@ const MenuSheet = memo(function MenuSheet({
                 {r.lead ? <span className="feed-menu-row-lead">{r.lead}</span> : null}
                 <span className="feed-menu-row-text">
                   <span className="feed-menu-row-title">{r.title}</span>
-                  <span className={r.warn ? "feed-menu-row-sub is-warn" : "feed-menu-row-sub"}>{r.sub}</span>
+                  <span className={r.warn ? "feed-menu-row-sub is-warn" : "feed-menu-row-sub"}>{r.warn ? "⚠️ " : ""}{r.sub}</span>
                 </span>
                 {r.toggle === undefined ? (
                   <span className="feed-menu-row-icon">{r.icon}</span>
