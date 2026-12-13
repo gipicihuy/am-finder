@@ -406,8 +406,8 @@ export function PresetFeed({
         }
       } else {
         if (!el.paused) el.pause();
-        // video yang ditinggalkan diulang dari awal begitu dikunjungi lagi
-        if (el.currentTime > 0) {
+        // hanya video yang ditinggalkan (bukan yang dijeda user) diulang dari awal saat dikunjungi lagi
+        if (Number(key) !== activeRef.current && el.currentTime > 0) {
           try {
             el.currentTime = 0;
           } catch {
