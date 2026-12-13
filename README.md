@@ -7,6 +7,7 @@ Tempel link video TikTok, aplikasi menelusuri deskripsi akun, halaman link-in-bi
 ## Fitur
 
 - Cari link preset dari link video TikTok
+- Tab **Jelajah** di `/demo-nav`: feed vertikal tak berujung berisi video preset terverifikasi
 - Saat pencarian jalan hanya ada indikator loading, tanpa rincian langkah yang sedang dibuka
 - Hasil berupa kartu preset: link 5mb, link xml Google Drive, judul, ukuran file, dan sumbernya
 - Kalau link preset tidak ada, cukup ditulis tidak ditemukan
@@ -283,6 +284,30 @@ DESIGN.md             # catatan arah desain
 ## Cara kerja singkat
 
 Hasil `--all` juga memuat `authorDetail.avatar` (foto profil kreator), `video.cover`, dan `video.playUrl` (klip video) supaya UI bisa menampilkan preview. `app/api/find/route.ts` menerima `?url=...`, memvalidasi, lalu menjalankan `node lib/amfinder.js <url> --raw --all`. Log penelusuran dibaca dari stderr dan dikirim ke peramban lewat Server-Sent Events; hasil JSON dibaca dari stdout dan dikirim sebagai event terakhir. Maksimal 3 pencarian berjalan bersamaan.
+
+## Jelajah (/demo-nav)
+
+Feed vertikal ala TikTok/Shorts berisi video preset Alight Motion yang sudah terverifikasi
+(`found === true` dan `presetLinks.length > 0` di `lib/amfinder.cache.json`). Hanya item TikTok
+yang punya thumb dan URL putar; dedupe per `videoId`.
+
+- API: `GET /api/jelajah?seed&cursor&limit` (maks 10) -> `{ ok, items, nextCursor, total }`.
+  Urutannya deterministik per seed: `item ke-i = (offset + i*step) mod N` dengan `step` koprima N,
+  jadi satu putaran penuh tidak mengulang video. Saat satu putaran habis, epoch naik dan
+  offset/step baru diturunkan. Tidak ada array seukuran pool yang dialokasikan per request.
+- Cache tidak pernah di-parse per request: `lib/preset-cache.ts` menyimpan indeks ringkas
+  yang di-memoize berdasarkan mtime + size file. Dipakai juga oleh `lib/explore.ts` dan
+  `/api/video/[id]`.
+- Video diputar langsung dari URL CDN di cache (`referrerPolicy="no-referrer"`), bukan lewat
+  VPS. Sudah diuji di Chromium: CDN TikTok mengizinkan pemutaran lintas-origin tanpa referer,
+  jadi tidak perlu proxy. Kalau URL di cache kedaluwarsa, URL diminta ulang satu per satu
+  lewat `/api/jelajah/refresh?id=` (dedupe per id, menghormati kuota tikwm).
+- Scroll hanya memuat halaman berikutnya dari indeks; tidak ada scraping, tikwm, atau ffmpeg
+  yang dipicu oleh scroll.
+
+**Fase 2 (belum dikerjakan):** worker yang terus-menerus menemukan video preset baru
+(menjalankan pencarian + find di latar belakang) supaya pool Jelajah bertambah tanpa
+bergantung pada hasil pencarian pengguna.
 
 ## Catatan
 
