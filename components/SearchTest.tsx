@@ -213,6 +213,7 @@ function CandThumb({
   unmuteLabel,
   muteLabel,
   index,
+  seekTo,
 }: {
   url: string;
   thumb?: string;
@@ -233,7 +234,10 @@ function CandThumb({
   unmuteLabel?: string;
   muteLabel?: string;
   index?: number;
+  /** Lanjutkan dari detik ini saat video pertama kali siap (balik dari mode scroll). */
+  seekTo?: number;
 }) {
+  const seekedRef = useRef(false);
   const [src, setSrc] = useState(thumb || fallback || "");
   const [failed, setFailed] = useState(false);
   const [wide, setWide] = useState(false);
@@ -335,6 +339,14 @@ function CandThumb({
           onLoadedMetadata={(e) => {
             const v = e.currentTarget;
             setWide(v.videoWidth > 0 && v.videoWidth >= v.videoHeight);
+            if (seekTo && seekTo > 0.3 && !seekedRef.current) {
+              seekedRef.current = true;
+              try {
+                v.currentTime = seekTo;
+              } catch {
+                /* belum bisa di-seek */
+              }
+            }
             const shouldMute = userMutedChoice === true;
             v.muted = shouldMute;
             v.play().catch(() => {
@@ -496,18 +508,26 @@ export default function SearchTest({
   const snapRef = useRef({ q: "", query: "", cands: [] as Candidate[], limit: 3, last: "" });
   const [searchedQuery, setSearchedQuery] = useState("");
   const [openUrl, setOpenUrl] = useState("");
-  const [feed, setFeed] = useState<{ items: FeedItem[]; start: number; time: number } | null>(null);
+  const [feed, setFeed] = useState<{
+    items: FeedItem[];
+    start: number;
+    adopt: HTMLVideoElement | null;
+  } | null>(null);
+  const pendingSeekRef = useRef<{ url: string; time: number } | null>(null);
 
-  /** Hentikan preview grid sebelum masuk feed (supaya tidak dobel suara) dan ambil detiknya. */
-  function takePreviewTime(url: string): number {
+  /**
+   * Preview grid yang sedang jalan di kartu ini dibawa utuh ke feed (tanpa jeda).
+   * Preview kartu lain dihentikan supaya tidak dobel suara.
+   */
+  function adoptPreview(url: string): HTMLVideoElement | null {
     const v = videoRef.current;
-    let time = 0;
-    if (v && activePlayUrlRef.current === url && Number.isFinite(v.currentTime)) time = v.currentTime;
-    if (v && !v.paused) v.pause();
+    if (!v) return null;
+    if (activePlayUrlRef.current === url && v.isConnected && !v.paused && v.readyState >= 2) return v;
+    if (!v.paused) v.pause();
     setActivePlayUrl("");
     activePlayUrlRef.current = "";
     setIsVideoPlaying(false);
-    return time;
+    return null;
   }
   const [details, setDetails] = useState<Record<string, Detail>>({});
   const [explorePresets, setExplorePresets] = useState<ExplorePresetItem[]>([]);
@@ -2386,9 +2406,9 @@ export default function SearchTest({
                           onClick={() => {
                             if (feedMode) {
                               listYRef.current = window.scrollY;
-                              const time = takePreviewTime(item.url);
+                              const adopt = adoptPreview(item.url);
                               setFeed({
-                                time,
+                                adopt,
                                 items: explorePresets.slice(0, exploreLimit).map((x) => ({
                                   url: x.url,
                                   handle: x.author,
@@ -2418,6 +2438,7 @@ export default function SearchTest({
                             thumb={item.thumb}
                             isGrid={isGrid}
                             playUrl={item.playUrl}
+                            seekTo={pendingSeekRef.current?.url === item.url ? pendingSeekRef.current.time : undefined}
                             isActive={isGrid && activePlayUrl === item.url}
                             isPlaying={isVideoPlaying}
                             isMuted={isMuted}
@@ -2547,9 +2568,9 @@ export default function SearchTest({
                       if (miss) return;
                       if (feedMode) {
                         listYRef.current = window.scrollY;
-                        const time = takePreviewTime(c.url);
+                        const adopt = adoptPreview(c.url);
                         setFeed({
-                          time,
+                          adopt,
                           items: cands.slice(0, candLimit).map((x) => ({
                             url: x.url,
                             handle: x.handle,
@@ -2576,6 +2597,7 @@ export default function SearchTest({
                       fallback={c.thumbFallback}
                       isGrid={isGrid}
                       playUrl={c.playUrl}
+                      seekTo={pendingSeekRef.current?.url === c.url ? pendingSeekRef.current.time : undefined}
                       isActive={isGrid && activePlayUrl === c.url}
                       isPlaying={isVideoPlaying}
                       isMuted={isMuted}
@@ -2622,16 +2644,20 @@ export default function SearchTest({
         <PresetFeed
           items={feed.items}
           startIndex={feed.start}
-          startTime={feed.time}
-          onClose={(last) => {
+          adopt={feed.adopt}
+          onClose={(last, info) => {
             const url = feed.items[last]?.url;
             setFeed(null);
-            if (url) {
-              setLastUrl(url);
-              requestAnimationFrame(() =>
-                cardRefs.current[url]?.scrollIntoView({ block: "center" }),
-              );
+            if (!url) return;
+            // Video yang terakhir ditonton jadi preview grid dan lanjut dari detik yang sama.
+            if (!info.adoptedActive && hasPlayable(url)) {
+              pendingSeekRef.current = { url, time: info.time };
+              setActivePlayUrl(url);
+              activePlayUrlRef.current = url;
+              setIsVideoPlaying(false);
             }
+            setLastUrl(url);
+            requestAnimationFrame(() => cardRefs.current[url]?.scrollIntoView({ block: "center" }));
           }}
         />
       ) : null}

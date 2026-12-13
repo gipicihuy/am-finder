@@ -32,8 +32,15 @@ type SheetState =
   | { kind: "empty"; url: string; commentsOff: boolean }
   | { kind: "error"; url: string; message: string };
 
-/** Pilihan mute diingat selama sesi (sampai halaman dimuat ulang). */
-let sessionMuted = true;
+/** Video 9:16 memenuhi layar; selain itu tampil utuh di tengah dengan latar blur (seperti TikTok). */
+const COVER_MAX_RATIO = 0.62;
+
+export type FeedCloseInfo = {
+  /** Detik pemutaran video yang sedang aktif saat feed ditutup. */
+  time: number;
+  /** true jika video preview grid yang dibawa masuk masih yang aktif (sudah dikembalikan ke grid, tetap jalan). */
+  adoptedActive: boolean;
+};
 
 function BackIcon() {
   return (
@@ -53,21 +60,10 @@ function DownloadGlyph() {
   );
 }
 
-function SpeakerGlyph({ muted }: { muted: boolean }) {
+function PlayGlyph() {
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M11 5 6 9H2v6h4l5 4V5z" />
-      {muted ? (
-        <>
-          <line x1="23" y1="9" x2="17" y2="15" />
-          <line x1="17" y1="9" x2="23" y2="15" />
-        </>
-      ) : (
-        <>
-          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-        </>
-      )}
+    <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5Z" />
     </svg>
   );
 }
@@ -87,88 +83,48 @@ function Avatar({ src, handle }: { src?: string; handle: string }) {
 
 function FeedVideo({
   item,
-  active,
-  muted,
-  paused,
-  startTime,
+  index,
+  register,
+  onMeta,
   onFail,
 }: {
   item: FeedItem;
-  active: boolean;
-  muted: boolean;
-  paused: boolean;
-  /** Lanjutkan dari detik ini (preview grid yang sedang diputar). */
-  startTime?: number;
+  index: number;
+  register: (index: number, el: HTMLVideoElement | null) => void;
+  onMeta: (url: string, w: number, h: number) => void;
   onFail: () => void;
 }) {
-  const ref = useRef<HTMLVideoElement>(null);
-  const seeked = useRef(false);
-  const src = item.playUrl;
-
-  useEffect(() => {
-    const v = ref.current;
-    if (!v) return;
-    v.muted = muted;
-  }, [muted]);
+  const ref = useRef<HTMLVideoElement | null>(null);
 
   // Elemen video yang dilepas dari DOM masih bisa terus bersuara: hentikan dan kosongkan sumbernya.
   useEffect(() => {
     const v = ref.current;
     return () => {
+      register(index, null);
       if (!v) return;
       v.pause();
       v.removeAttribute("src");
       v.load();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    const v = ref.current;
-    if (!v) return;
-    if (active && !paused) {
-      const p = v.play();
-      if (p) {
-        p.catch(() => {
-          // autoplay bersuara ditolak browser: ulangi dalam keadaan bisu
-          v.muted = true;
-          v.play().catch(() => undefined);
-        });
-      }
-    } else {
-      v.pause();
-      if (!active) {
-        try {
-          v.currentTime = 0;
-        } catch {
-          /* belum siap */
-        }
-      }
-    }
-  }, [active, paused]);
-
-  if (!src) return null;
+  if (!item.playUrl) return null;
   return (
     <video
-      ref={ref}
+      ref={(el) => {
+        ref.current = el;
+        if (el) register(index, el);
+      }}
       className="feed-video"
-      src={src}
+      src={item.playUrl}
       poster={item.thumb || item.thumbFallback}
       playsInline
       disableRemotePlayback
       controls={false}
       loop
-      muted={muted}
-      preload={active ? "auto" : "metadata"}
-      onLoadedMetadata={(e) => {
-        if (!seeked.current && startTime && startTime > 0.3) {
-          seeked.current = true;
-          try {
-            e.currentTarget.currentTime = startTime;
-          } catch {
-            /* belum bisa di-seek */
-          }
-        }
-      }}
+      preload="auto"
+      onLoadedMetadata={(e) => onMeta(item.url, e.currentTarget.videoWidth, e.currentTarget.videoHeight)}
       onError={onFail}
     />
   );
@@ -177,22 +133,33 @@ function FeedVideo({
 export function PresetFeed({
   items,
   startIndex,
-  startTime,
+  adopt,
   onClose,
 }: {
   items: FeedItem[];
   startIndex: number;
-  startTime?: number;
-  onClose: (lastIndex: number) => void;
+  /** Video preview grid yang sedang berjalan: dipindah utuh ke feed supaya tidak putus sedetik pun. */
+  adopt?: HTMLVideoElement | null;
+  onClose: (lastIndex: number, info: FeedCloseInfo) => void;
 }) {
   const ui = useUi();
   const scrollerRef = useRef<HTMLDivElement>(null);
   const markerRef = useRef<HTMLSpanElement>(null);
   const activeRef = useRef(startIndex);
   const [active, setActive] = useState(startIndex);
-  const [muted, setMuted] = useState(sessionMuted);
-  const [flash, setFlash] = useState(false);
-  const flashTimer = useRef<number | null>(null);
+  const [userPaused, setUserPaused] = useState(false);
+  const [ratios, setRatios] = useState<Record<string, number>>({});
+  const [covers, setCovers] = useState<Record<string, boolean>>({});
+  const elsRef = useRef<Record<number, HTMLVideoElement>>({});
+  const adoptHostRef = useRef<HTMLDivElement | null>(null);
+  const adoptedRef = useRef<{
+    el: HTMLVideoElement;
+    parent: Node;
+    next: Node | null;
+    muted: boolean;
+    className: string;
+  } | null>(null);
+  const pausedRef = useRef(false);
   const [failed, setFailed] = useState<Record<string, boolean>>({});
   const [lookups, setLookups] = useState<Record<string, Lookup>>({});
   const lookupsRef = useRef<Record<string, Lookup>>({});
@@ -220,6 +187,88 @@ export function PresetFeed({
     };
   }, []);
 
+  // ----- bawa video preview grid ke feed (dipindah di DOM secara sinkron, tidak berhenti) -----
+  useLayoutEffect(() => {
+    const host = adoptHostRef.current;
+    if (!adopt || !host || !adopt.isConnected) return undefined;
+    adoptedRef.current = {
+      el: adopt,
+      parent: adopt.parentNode as Node,
+      next: adopt.nextSibling,
+      muted: adopt.muted,
+      className: adopt.className,
+    };
+    host.appendChild(adopt);
+    adopt.classList.add("feed-video");
+    adopt.muted = false;
+    adopt.controls = false;
+    elsRef.current[startIndex] = adopt;
+    if (adopt.videoWidth > 0 && adopt.videoHeight > 0) {
+      const ratio = adopt.videoWidth / adopt.videoHeight;
+      setRatios((r) => ({ ...r, [items[startIndex].url]: ratio }));
+    }
+    return () => releaseAdopted();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Kembalikan video preview ke tempat asalnya di grid (dipanggil sebelum state grid berubah). */
+  function releaseAdopted(keepPlaying = false) {
+    const a = adoptedRef.current;
+    if (!a) return;
+    adoptedRef.current = null;
+    delete elsRef.current[startIndex];
+    a.el.classList.remove("feed-video");
+    a.el.className = a.className;
+    const next = a.next && a.next.parentNode === a.parent ? a.next : null;
+    a.parent.insertBefore(a.el, next);
+    a.el.muted = a.muted;
+    if (keepPlaying) {
+      if (a.el.paused) a.el.play().catch(() => undefined);
+    } else {
+      a.el.pause();
+    }
+  }
+
+  // ----- putar hanya video aktif; sisanya dijeda -----
+  function applyPlayback() {
+    Object.entries(elsRef.current).forEach(([key, el]) => {
+      const should = Number(key) === activeRef.current && !pausedRef.current;
+      if (should) {
+        if (el.paused) {
+          const pr = el.play();
+          if (pr) {
+            pr.catch(() => {
+              // autoplay bersuara ditolak: bisukan dulu, ketuk video untuk membunyikan
+              el.muted = true;
+              el.play().catch(() => undefined);
+            });
+          }
+        }
+      } else if (!el.paused) {
+        el.pause();
+      }
+    });
+  }
+  const registerEl = useCallback((index: number, el: HTMLVideoElement | null) => {
+    if (el) {
+      elsRef.current[index] = el;
+      applyPlaybackRef.current();
+    } else if (elsRef.current[index] && elsRef.current[index] !== adoptedRef.current?.el) {
+      delete elsRef.current[index];
+    }
+  }, []);
+  const applyPlaybackRef = useRef(applyPlayback);
+  applyPlaybackRef.current = applyPlayback;
+  pausedRef.current = userPaused || (Boolean(sheet) && !sheetClosing);
+  useEffect(() => {
+    applyPlayback();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, userPaused, sheet, sheetClosing]);
+
+  const onMeta = useCallback((url: string, w: number, h: number) => {
+    if (w > 0 && h > 0) setRatios((r) => (r[url] === w / h ? r : { ...r, [url]: w / h }));
+  }, []);
+
   // ----- mulai dari video yang diketuk -----
   useLayoutEffect(() => {
     const el = scrollerRef.current;
@@ -245,7 +294,6 @@ export function PresetFeed({
     const sources = sourcesRef.current;
     return () => {
       Object.values(sources).forEach((s) => s.close());
-      if (flashTimer.current) window.clearTimeout(flashTimer.current);
       if (sheetTimer.current) window.clearTimeout(sheetTimer.current);
     };
   }, []);
@@ -253,7 +301,11 @@ export function PresetFeed({
   function finish() {
     if (closedRef.current) return;
     closedRef.current = true;
-    onClose(activeRef.current);
+    const last = activeRef.current;
+    const adoptedActive = Boolean(adoptedRef.current) && last === startIndex;
+    const time = elsRef.current[last]?.currentTime ?? 0;
+    releaseAdopted(adoptedActive);
+    onClose(last, { time, adoptedActive });
   }
 
   function requestClose() {
@@ -302,6 +354,7 @@ export function PresetFeed({
             const idx = Number((e.target as HTMLElement).dataset.index);
             if (!Number.isNaN(idx) && idx !== activeRef.current) {
               activeRef.current = idx;
+              setUserPaused(false);
               setActive(idx);
             }
           }
@@ -313,16 +366,15 @@ export function PresetFeed({
     return () => io.disconnect();
   }, [total]);
 
-  // ----- mute lewat ketuk video -----
-  const toggleMute = useCallback(() => {
-    setMuted((m) => {
-      const next = !m;
-      sessionMuted = next;
-      return next;
-    });
-    setFlash(true);
-    if (flashTimer.current) window.clearTimeout(flashTimer.current);
-    flashTimer.current = window.setTimeout(() => setFlash(false), 800);
+  // ----- ketuk video: putar / jeda (tanpa fitur mute) -----
+  const togglePlay = useCallback(() => {
+    const el = elsRef.current[activeRef.current];
+    if (el?.muted) {
+      // autoplay sempat dibisukan browser: ketukan pertama membunyikan
+      el.muted = false;
+      if (!el.paused) return;
+    }
+    setUserPaused((p) => !p);
   }, []);
 
   // ----- Ambil preset: alur /api/find yang sama dengan openVideo -----
@@ -475,29 +527,53 @@ export function PresetFeed({
             Boolean(item.playUrl) && !isTikTokUrlExpired(item.playUrl) && !failed[item.url];
           const poster = item.thumb || item.thumbFallback;
           const busy = known?.state === "running";
+          const ratio = ratios[item.url];
+          const contain = ratio !== undefined && ratio >= COVER_MAX_RATIO && !covers[item.url];
 
           return (
             <section key={item.url} className="feed-page" data-index={idx}>
               <div
-                className="feed-media"
-                onClick={toggleMute}
+                className={`feed-media${contain ? " is-contain" : ""}`}
+                onClick={togglePlay}
                 role="button"
                 tabIndex={-1}
-                aria-label={muted ? ui.search.unmuteVideo : ui.search.muteVideo}
+                aria-label={idx === active && userPaused ? ui.search.playVideo : ui.search.pauseVideo}
               >
                 {poster ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img className="feed-poster" src={poster} alt="" referrerPolicy="no-referrer" />
+                  <img className="feed-bgblur" src={poster} alt="" referrerPolicy="no-referrer" />
                 ) : null}
-                {near && playable ? (
-                  <FeedVideo
-                    item={item}
-                    active={idx === active}
-                    muted={muted}
-                    paused={Boolean(sheet) && !sheetClosing}
-                    startTime={idx === startIndex ? startTime : undefined}
-                    onFail={() => setFailed((f) => ({ ...f, [item.url]: true }))}
-                  />
+                <div className="feed-stage" ref={idx === startIndex && adopt ? adoptHostRef : undefined}>
+                  {poster && !(near && playable) && !(idx === startIndex && adopt) ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img className="feed-poster" src={poster} alt="" referrerPolicy="no-referrer" />
+                  ) : null}
+                  {near && playable && !(idx === startIndex && adopt) ? (
+                    <FeedVideo
+                      item={item}
+                      index={idx}
+                      register={registerEl}
+                      onMeta={onMeta}
+                      onFail={() => setFailed((f) => ({ ...f, [item.url]: true }))}
+                    />
+                  ) : null}
+                </div>
+                {contain ? (
+                  <button
+                    type="button"
+                    className="feed-fullscreen"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setCovers((c) => ({ ...c, [item.url]: true }));
+                    }}
+                  >
+                    {ui.search.fullscreen}
+                  </button>
+                ) : null}
+                {idx === active && userPaused ? (
+                  <span className="feed-play-indicator" aria-hidden="true">
+                    <PlayGlyph />
+                  </span>
                 ) : null}
               </div>
               <div className="feed-scrim" aria-hidden="true" />
@@ -537,10 +613,6 @@ export function PresetFeed({
           <span ref={markerRef} className="feed-rail-marker" />
         </div>
       ) : null}
-
-      <div className={`feed-mute-flash${flash ? " is-on" : ""}`} aria-hidden="true">
-        <SpeakerGlyph muted={muted} />
-      </div>
 
       <div className="feed-live" aria-live="polite" role="status">
         {activeLookup?.state === "running" ? ui.buttons.searching : ""}
