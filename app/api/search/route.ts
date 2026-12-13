@@ -33,7 +33,7 @@ const CHILD_TIMEOUT_MS = 120_000;
 const MAX_ACTIVE = 3;
 const MAX_QUEUE = 8;
 const TOP_DEFAULT = 3;
-const TOP_MAX = 5;
+const TOP_MAX = 8;
 // Pesan yang dilihat user kalau semua engine gagal. Detail teknisnya tetap
 // dikirim lewat event "log" biar gampang didebug, tapi jangan nyasar ke user.
 

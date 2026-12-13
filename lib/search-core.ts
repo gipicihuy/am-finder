@@ -116,8 +116,17 @@ export function filterPresetCandidates(items: Candidate[]): Candidate[] {
 }
 
 export function rankCandidates(items: Candidate[], queryNorm: string): Candidate[] {
+  // Kecocokan judul aja bikin video lirik/cover nyalip video preset. Beri
+  // bobot ekstra untuk kandidat yang jelas-jelas video preset.
+  const levelBoost = { core: 70, support: 35, none: 0 };
   return items
-    .map((item, index) => ({ item, index, score: scoreCandidate(item.snippet, queryNorm) }))
+    .map((item, index) => ({
+      item,
+      index,
+      score:
+        scoreCandidate(item.snippet, queryNorm) +
+        levelBoost[presetContextLevel(item.snippet, item.handle)],
+    }))
     .sort(
       (a, b) =>
         (b.score > 0 ? 1 : 0) - (a.score > 0 ? 1 : 0) ||
