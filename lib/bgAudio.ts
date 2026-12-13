@@ -35,96 +35,112 @@ export function syncBgAudioToNative(): void {
   }
 }
 
-/* ---- Browser HP (Chrome): <video> dijeda otomatis saat tab disembunyikan, <audio> yang SUDAH berbunyi tidak. ----
- * Jadi saat switch menyala, suara video dipindah ke elemen <audio> yang berjalan serempak sejak awal
- * (videonya dibisukan). Begitu tab disembunyikan, audio sudah berbunyi dan tidak perlu memulai apa pun.
- */
+/* ---- Fallback browser: Chrome/Safari HP menjeda <video> saat tab disembunyikan, tapi <audio> boleh jalan. ---- */
 
-/** App/APK native sudah menjaga WebView tetap hidup, jadi tidak perlu <audio> pendamping. */
+let bgAudioEl: HTMLAudioElement | null = null;
+
+/** App/APK native sudah menjaga WebView tetap hidup, jadi tidak perlu serah-terima ke <audio>. */
 function isNativeApp(): boolean {
   return nativeBridge() !== undefined;
 }
 
-let mirror: HTMLAudioElement | null = null;
-let mirrorSrc = "";
+let prepared: { el: HTMLAudioElement; src: string } | null = null;
 
-function ensureMirror(): HTMLAudioElement {
-  if (mirror) return mirror;
-  const a = new Audio();
-  a.preload = "auto";
-  a.loop = true;
-  mirror = a;
+function discardPrepared(): void {
+  if (!prepared) return;
+  prepared.el.removeAttribute("src");
+  prepared.el.load();
+  prepared = null;
+}
+
+/**
+ * Siapkan <audio> untuk video aktif selagi tab masih terlihat. Chrome HP sering menolak
+ * (atau tidak sempat) memuat dan memutar audio baru setelah tab disembunyikan, jadi
+ * elemennya harus sudah termuat sebelum itu.
+ */
+export function prepareAudio(video: HTMLVideoElement | null | undefined): void {
+  if (!video || isNativeApp() || !isBgAudioOn()) {
+    discardPrepared();
+    return;
+  }
+  const src = video.currentSrc || video.src;
+  if (!src) return;
+  if (prepared?.src === src) return;
+  discardPrepared();
+  const el = new Audio();
+  el.preload = "auto";
+  el.loop = true;
+  el.src = src;
+  el.load();
+  prepared = { el, src };
+}
+
+/** Tab disembunyikan: lanjutkan suara video lewat <audio> dari sumber & posisi yang sama. */
+export function handoffToAudio(video: HTMLVideoElement | null | undefined): void {
+  if (!video || isNativeApp() || !isBgAudioOn()) return;
+  const src = video.currentSrc || video.src;
+  if (!src) return;
+  stopAudioHandoff();
+  let audio: HTMLAudioElement;
+  if (prepared && prepared.src === src) {
+    audio = prepared.el;
+    prepared = null;
+  } else {
+    discardPrepared();
+    audio = new Audio();
+    audio.preload = "auto";
+    audio.loop = true;
+    audio.src = src;
+  }
+  const start = video.currentTime;
+  const go = () => {
+    try {
+      audio.currentTime = start;
+    } catch {
+      /* posisi belum bisa diset, mulai dari awal */
+    }
+    void audio.play().then(
+      () => video.pause(),
+      () => {
+        /* diblokir browser: biarkan video apa adanya */
+      },
+    );
+  };
+  // Panggil play() langsung di handler (bukan menunggu event) selagi izin pemutaran masih sah.
+  go();
+  if (audio.readyState < 1) audio.addEventListener("loadedmetadata", go, { once: true });
+  bgAudioEl = audio;
   try {
     if ("mediaSession" in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({ title: "AM Finder" });
-      navigator.mediaSession.setActionHandler("pause", () => a.pause());
-      navigator.mediaSession.setActionHandler("play", () => void a.play());
+      navigator.mediaSession.setActionHandler("pause", () => audio.pause());
+      navigator.mediaSession.setActionHandler("play", () => void audio.play());
     }
   } catch {
     /* Media Session tidak didukung */
   }
-  return a;
 }
 
-/**
- * Dipanggil berkala saat tab terlihat. `active` = ada video yang memang sedang harus berbunyi
- * (tidak dijeda user, suara tidak dimatikan). Mengembalikan true bila suara sedang dipegang <audio>.
- */
-export function tickMirror(video: HTMLVideoElement | null | undefined, active: boolean, soundOff = false): boolean {
-  if (typeof document === "undefined" || document.hidden) return mirror !== null && !mirror.paused;
-  if (!video || !active || isNativeApp() || !isBgAudioOn()) {
-    stopMirror(video, soundOff);
-    return false;
-  }
-  const src = video.currentSrc || video.src;
-  if (!src) return false;
-  const a = ensureMirror();
-  if (mirrorSrc !== src) {
-    mirrorSrc = src;
-    a.src = src;
-    try {
-      a.currentTime = video.currentTime;
-    } catch {
-      /* belum siap */
-    }
-  }
-  video.muted = true;
-  if (video.paused) {
-    if (!a.paused) a.pause();
-    return false;
-  }
-  if (a.readyState >= 1 && Math.abs(a.currentTime - video.currentTime) > 0.35) {
-    try {
-      a.currentTime = video.currentTime;
-    } catch {
-      /* abaikan */
-    }
-  }
-  if (a.paused) void a.play().catch(() => {});
-  return true;
-}
-
-/** Tab terlihat lagi: videonya yang menyusul posisi audio (yang tetap jalan selama di latar belakang). */
-export function syncVideoToMirror(video: HTMLVideoElement | null | undefined): void {
-  if (!mirror || !video) return;
-  const t = mirror.currentTime;
-  if (Number.isFinite(t) && t > 0 && (video.currentSrc || video.src) === mirrorSrc) {
+/** Kembali ke tab: hentikan <audio>, video lanjut dari posisi terakhir. Mengembalikan true bila ada serah-terima. */
+export function handoffBackToVideo(video: HTMLVideoElement | null | undefined): boolean {
+  if (!bgAudioEl) return false;
+  const t = bgAudioEl.currentTime;
+  stopAudioHandoff();
+  if (video && Number.isFinite(t)) {
     try {
       video.currentTime = t;
     } catch {
       /* abaikan */
     }
   }
+  return true;
 }
 
-/** Matikan <audio> pendamping dan kembalikan suara ke videonya (kecuali user memang membisukannya). */
-export function stopMirror(video?: HTMLVideoElement | null, keepMuted = false): void {
-  if (mirror) {
-    mirror.pause();
-    mirror.removeAttribute("src");
-    mirror.load();
-    mirror = null;
-    mirrorSrc = "";
-    if (video && !keepMuted) video.muted = false;
-  }
+export function stopAudioHandoff(): void {
+  discardPrepared();
+  if (!bgAudioEl) return;
+  bgAudioEl.pause();
+  bgAudioEl.removeAttribute("src");
+  bgAudioEl.load();
+  bgAudioEl = null;
 }
