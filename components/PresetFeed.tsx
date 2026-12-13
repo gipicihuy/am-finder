@@ -588,6 +588,7 @@ export function PresetFeed({
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [menuUrl, setMenuUrl] = useState<string | null>(null);
   const closedRef = useRef(false);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const total = items.length;
 
@@ -762,8 +763,18 @@ export function PresetFeed({
     const last = activeRef.current;
     const adoptedActive = Boolean(adoptedRef.current) && last === startIndex;
     const time = elsRef.current[last]?.currentTime ?? 0;
-    releaseAdopted(adoptedActive);
-    onClose(last, { time, adoptedActive });
+    const root = rootRef.current;
+    const done = () => {
+      releaseAdopted(adoptedActive);
+      onClose(last, { time, adoptedActive });
+    };
+    if (root && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      // animasi keluar dulu, baru feed dilepas
+      root.classList.add("is-closing");
+      window.setTimeout(done, 240);
+    } else {
+      done();
+    }
   }
 
   function requestClose() {
@@ -977,7 +988,7 @@ export function PresetFeed({
   const menuItem = menuUrl ? items.find((i) => i.url === menuUrl) : undefined;
 
   return (
-    <div className="feed-root" data-theme="dark" role="region" aria-label={ui.search.resultsLabel}>
+    <div ref={rootRef} className="feed-root" data-theme="dark" role="region" aria-label={ui.search.resultsLabel}>
       <div
         ref={scrollerRef}
         className="feed-scroller"
