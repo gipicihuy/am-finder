@@ -17,6 +17,9 @@ export type FeedItem = {
   thumbFallback?: string;
   avatar?: string;
   playUrl?: string;
+  /** Dari daftar Jelajahi: jumlah & tipe preset sudah diketahui sebelum diambil. */
+  presetCount?: number;
+  presetType?: string;
 };
 
 type Lookup =
@@ -104,6 +107,17 @@ function FeedVideo({
     v.muted = muted;
   }, [muted]);
 
+  // Elemen video yang dilepas dari DOM masih bisa terus bersuara: hentikan dan kosongkan sumbernya.
+  useEffect(() => {
+    const v = ref.current;
+    return () => {
+      if (!v) return;
+      v.pause();
+      v.removeAttribute("src");
+      v.load();
+    };
+  }, []);
+
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
@@ -167,6 +181,8 @@ export function PresetFeed({
   const sourcesRef = useRef<Record<string, EventSource>>({});
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [sheetDrag, setSheetDrag] = useState(0);
+  const [sheetClosing, setSheetClosing] = useState(false);
+  const sheetTimer = useRef<number | null>(null);
   const dragStartRef = useRef<number | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const closedRef = useRef(false);
@@ -212,6 +228,7 @@ export function PresetFeed({
     return () => {
       Object.values(sources).forEach((s) => s.close());
       if (flashTimer.current) window.clearTimeout(flashTimer.current);
+      if (sheetTimer.current) window.clearTimeout(sheetTimer.current);
     };
   }, []);
 
@@ -355,7 +372,26 @@ export function PresetFeed({
     });
   }
 
+  function closeSheet() {
+    if (!sheet || sheetClosing) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) {
+      setSheet(null);
+      setSheetDrag(0);
+      return;
+    }
+    setSheetClosing(true);
+    sheetTimer.current = window.setTimeout(() => {
+      setSheet(null);
+      setSheetClosing(false);
+      setSheetDrag(0);
+    }, 260);
+  }
+
   function showResult(url: string, result: FindResult) {
+    if (sheetTimer.current) window.clearTimeout(sheetTimer.current);
+    setSheetClosing(false);
+    setSheetDrag(0);
     if ((result.presetLinks?.length ?? 0) > 0) {
       setSheet({ kind: "list", url, result });
     } else {
@@ -367,7 +403,7 @@ export function PresetFeed({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (sheet) setSheet(null);
+      if (sheet) closeSheet();
       else requestClose();
     };
     window.addEventListener("keydown", onKey);
@@ -390,8 +426,8 @@ export function PresetFeed({
   function onSheetPointerUp() {
     if (dragStartRef.current === null) return;
     dragStartRef.current = null;
-    if (sheetDrag > 90) setSheet(null);
-    setSheetDrag(0);
+    if (sheetDrag > 90) closeSheet();
+    else setSheetDrag(0);
   }
 
   const activeItem = items[active];
@@ -411,9 +447,12 @@ export function PresetFeed({
           const near = idx === active || idx === active + 1;
           const handle = item.handle || ui.search.videoFallback;
           const known = lookups[item.url];
-          const count = known?.state === "done" ? (known.result.presetLinks?.length ?? 0) : 0;
+          const count =
+            known?.state === "done" ? (known.result.presetLinks?.length ?? 0) : (item.presetCount ?? 0);
           const hasXml =
-            known?.state === "done" && (known.result.presetLinks ?? []).some((p) => p.type === "xml");
+            known?.state === "done"
+              ? (known.result.presetLinks ?? []).some((p) => p.type === "xml")
+              : item.presetType === "xml";
           const playable =
             Boolean(item.playUrl) && !isTikTokUrlExpired(item.playUrl) && !failed[item.url];
           const poster = item.thumb || item.thumbFallback;
@@ -437,7 +476,7 @@ export function PresetFeed({
                     item={item}
                     active={idx === active}
                     muted={muted}
-                    paused={Boolean(sheet)}
+                    paused={Boolean(sheet) && !sheetClosing}
                     onFail={() => setFailed((f) => ({ ...f, [item.url]: true }))}
                   />
                 ) : null}
@@ -490,7 +529,11 @@ export function PresetFeed({
 
       {sheet ? (
         <>
-          <div className="feed-sheet-scrim" onClick={() => setSheet(null)} aria-hidden="true" />
+          <div
+            className={`feed-sheet-scrim${sheetClosing ? " is-closing" : ""}`}
+            onClick={closeSheet}
+            aria-hidden="true"
+          />
           <div
             ref={sheetRef}
             className="feed-sheet"
@@ -498,15 +541,22 @@ export function PresetFeed({
             aria-modal="true"
             aria-label={ui.result.presetLinks}
             tabIndex={-1}
-            style={sheetDrag ? { transform: `translate3d(0, ${sheetDrag}px, 0)`, transition: "none" } : undefined}
+            style={
+              sheetClosing
+                ? { transform: "translate3d(0, 100%, 0)", transition: "transform 0.26s cubic-bezier(0.4, 0, 1, 1)" }
+                : sheetDrag
+                  ? { transform: `translate3d(0, ${sheetDrag}px, 0)`, transition: "none" }
+                  : undefined
+            }
           >
             <div
-              className="feed-sheet-grab"
+              className="feed-sheet-drag"
               onPointerDown={onSheetPointerDown}
               onPointerMove={onSheetPointerMove}
               onPointerUp={onSheetPointerUp}
               onPointerCancel={onSheetPointerUp}
             >
+            <div className="feed-sheet-grab">
               <span className="feed-sheet-handle" aria-hidden="true" />
             </div>
             <div className="feed-sheet-head">
@@ -517,6 +567,7 @@ export function PresetFeed({
                 ) : null}
               </h2>
               {sheetItem?.handle ? <span className="feed-sheet-handle-name">{sheetItem.handle}</span> : null}
+            </div>
             </div>
             <div className="feed-sheet-body">
               {sheet.kind === "list" ? (

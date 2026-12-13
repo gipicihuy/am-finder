@@ -8060,3 +8060,19 @@ body[data-feed-open] .lgt-dock {
     animation-duration: 1.6s;
   }
 }
+
+.feed-sheet-drag {
+  flex: none;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.feed-sheet-scrim {
+  transition: opacity 0.26s ease;
+}
+
+.feed-sheet-scrim.is-closing {
+  opacity: 0;
+}

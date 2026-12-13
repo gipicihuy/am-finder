@@ -2370,7 +2370,29 @@ export default function SearchTest({
                           aria-label={format(ui.search.checkFrom, {
                             name: item.author || ui.search.thisVideo,
                           })}
-                          onClick={() => openVideo(item.url)}
+                          onClick={() => {
+                            if (feedMode) {
+                              listYRef.current = window.scrollY;
+                              setFeed({
+                                items: explorePresets.slice(0, exploreLimit).map((x) => ({
+                                  url: x.url,
+                                  handle: x.author,
+                                  snippet: x.title,
+                                  thumb: x.thumb,
+                                  avatar: x.avatar,
+                                  playUrl: x.playUrl,
+                                  presetCount: x.presetCount,
+                                  presetType: x.presetType,
+                                })),
+                                start: Math.max(
+                                  0,
+                                  explorePresets.findIndex((x) => x.url === item.url),
+                                ),
+                              });
+                              return;
+                            }
+                            openVideo(item.url);
+                          }}
                           style={{
                             viewTransitionName: vtName(item.url),
                             ...(fullscreenVideoUrl === item.url ? { zIndex: 9998, overflow: "visible" } : {}),
