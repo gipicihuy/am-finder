@@ -339,13 +339,11 @@ type DlState = { kind: MediaKind; status: "busy" | "ok" | "error"; message?: str
 
 const MenuSheet = memo(function MenuSheet({
   item,
-  result,
   onClosed,
   onRescan,
   onDownload,
 }: {
   item: FeedItem;
-  result?: FindResult;
   onClosed: () => void;
   onRescan: () => void;
   onDownload: (kind: MediaKind) => Promise<{ ok: boolean; message?: string }>;
@@ -356,7 +354,6 @@ const MenuSheet = memo(function MenuSheet({
   const [dl, setDl] = useState<DlState | null>(null);
   const timerRef = useRef<number | null>(null);
   const link = videoLink(item.url);
-  const song = (result?.video?.music?.title || "").trim();
 
   useEffect(
     () => () => {
@@ -425,17 +422,31 @@ const MenuSheet = memo(function MenuSheet({
     timerRef.current = window.setTimeout(() => setDl(null), 3200);
   }
 
-  const rowSub = (kind: MediaKind): { text: string; error: boolean } => {
-    if (dl?.kind === kind) {
-      if (dl.status === "busy") return { text: kind === "video" ? ui.result.downloadingVideo : ui.result.downloadingAudio, error: false };
-      if (dl.status === "ok") return { text: ui.result.downloadSuccess, error: false };
-      return { text: dl.message || ui.search.errGeneric, error: true };
-    }
-    if (kind === "audio" && song) return { text: song, error: false };
-    return { text: kind === "video" ? ui.result.downloadVideoDesc : ui.result.downloadAudioDesc, error: false };
+  const dlBusy = dl?.status === "busy";
+  const dlTile = (kind: MediaKind, label: string, icon: React.ReactNode) => {
+    const mine = dl?.kind === kind ? dl : null;
+    const state = mine?.status;
+    return {
+      key: kind,
+      label: state === "busy" ? (kind === "video" ? ui.result.downloadingVideo : ui.result.downloadingAudio) : state === "ok" ? ui.result.downloadSuccess : label,
+      icon:
+        state === "busy" ? (
+          <span className="feed-spinner feed-menu-spinner" aria-hidden="true" />
+        ) : state === "ok" ? (
+          <Ico><path d="m5 12.5 4.5 4.5L19 7.5" /></Ico>
+        ) : (
+          icon
+        ),
+      run: () => void startDownload(kind),
+      disabled: dlBusy && state !== "busy",
+      busy: state === "busy",
+      hot: state === "ok",
+    };
   };
 
-  const tiles: { key: string; label: string; icon: React.ReactNode; run: () => void }[] = [
+  const tiles: { key: string; label: string; icon: React.ReactNode; run: () => void; disabled?: boolean; busy?: boolean; hot?: boolean }[] = [
+    dlTile("video", ui.search.menuDownloadVideo, <Ico><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></Ico>),
+    dlTile("audio", ui.search.menuDownloadSong, <Ico><path d="M9 18V6l10-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm10-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /></Ico>),
     {
       key: "copy",
       label: copied ? ui.buttons.copied : ui.search.menuCopyLink,
@@ -443,13 +454,11 @@ const MenuSheet = memo(function MenuSheet({
       run: () => void onCopy(),
     },
     { key: "share", label: ui.search.menuShare, icon: <Ico><path d="M12 16V4m0 0-4 4m4-4 4 4M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6" /></Ico>, run: () => void onShare() },
-    { key: "open", label: ui.search.menuOpenTikTok, icon: <Ico><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></Ico>, run: onOpen },
-    { key: "rescan", label: ui.search.menuRescan, icon: <Ico><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></Ico>, run: onRescan },
   ];
 
-  const rows: { kind: MediaKind; title: string; icon: React.ReactNode }[] = [
-    { kind: "video", title: ui.search.menuDownloadVideo, icon: <Ico size={22}><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></Ico> },
-    { kind: "audio", title: ui.search.menuDownloadSong, icon: <Ico size={22}><path d="M9 18V6l10-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm10-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /></Ico> },
+  const rows: { key: string; title: string; sub: string; icon: React.ReactNode; run: () => void }[] = [
+    { key: "open", title: ui.search.menuOpenTikTok, sub: ui.search.menuOpenTikTokDesc, icon: <Ico size={22}><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></Ico>, run: onOpen },
+    { key: "rescan", title: ui.search.menuRescan, sub: ui.search.menuRescanDesc, icon: <Ico size={22}><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></Ico>, run: onRescan },
   ];
 
   return (
@@ -470,35 +479,34 @@ const MenuSheet = memo(function MenuSheet({
         <div className="feed-menu-body">
           <div className="feed-menu-tiles">
             {tiles.map((t) => (
-              <button key={t.key} type="button" className="feed-menu-tile" onClick={t.run}>
+              <button
+                key={t.key}
+                type="button"
+                className={t.hot ? "feed-menu-tile is-done" : "feed-menu-tile"}
+                onClick={t.run}
+                disabled={t.disabled}
+                aria-busy={t.busy || undefined}
+              >
                 <span className="feed-menu-tile-icon">{t.icon}</span>
                 <span>{t.label}</span>
               </button>
             ))}
           </div>
+          {dl?.status === "error" ? (
+            <p className="feed-menu-status" role="alert">
+              {dl.message || ui.search.errGeneric}
+            </p>
+          ) : null}
           <div className="feed-menu-list">
-            {rows.map((r) => {
-              const sub = rowSub(r.kind);
-              const busy = dl?.kind === r.kind && dl.status === "busy";
-              return (
-                <button
-                  key={r.kind}
-                  type="button"
-                  className="feed-menu-row"
-                  onClick={() => void startDownload(r.kind)}
-                  disabled={dl?.status === "busy"}
-                  aria-busy={busy || undefined}
-                >
-                  <span className="feed-menu-row-text">
-                    <span className="feed-menu-row-title">{r.title}</span>
-                    <span className={sub.error ? "feed-menu-row-sub is-error" : "feed-menu-row-sub"} role={sub.error ? "alert" : undefined}>
-                      {sub.text}
-                    </span>
-                  </span>
-                  <span className="feed-menu-row-icon">{busy ? <span className="feed-spinner feed-menu-spinner" aria-hidden="true" /> : r.icon}</span>
-                </button>
-              );
-            })}
+            {rows.map((r) => (
+              <button key={r.key} type="button" className="feed-menu-row" onClick={r.run}>
+                <span className="feed-menu-row-text">
+                  <span className="feed-menu-row-title">{r.title}</span>
+                  <span className="feed-menu-row-sub">{r.sub}</span>
+                </span>
+                <span className="feed-menu-row-icon">{r.icon}</span>
+              </button>
+            ))}
           </div>
         </div>
       </div>
@@ -1038,7 +1046,6 @@ export function PresetFeed({
         <MenuSheet
           key={menuItem.url}
           item={menuItem}
-          result={lookups[menuItem.url]?.state === "done" ? (lookups[menuItem.url] as { state: "done"; result: FindResult }).result : undefined}
           onClosed={() => setMenuUrl(null)}
           onRescan={() => rescan(menuItem)}
           onDownload={(kind) => menuDownload(menuItem, kind)}

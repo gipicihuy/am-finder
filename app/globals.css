@@ -8082,6 +8082,25 @@ body[data-feed-open] .lgt-dock {
   white-space: normal;
 }
 
+.feed-menu-tile:disabled {
+  cursor: progress;
+}
+
+.feed-menu-tile:disabled:not([aria-busy="true"]) {
+  opacity: 0.55;
+}
+
+.feed-menu-tile.is-done {
+  color: var(--accent);
+}
+
+.feed-menu-status {
+  margin: -4px 4px 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--danger-text);
+}
+
 .feed-menu-row-icon {
   flex: none;
   display: grid;
