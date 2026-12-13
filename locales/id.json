@@ -79,6 +79,10 @@
     "searchPlaceholder": "Cari judul atau kreator...",
     "backToCollections": "Koleksi",
     "emptyList": "Belum ada video di sini.",
+    "yourVideos": "Video kamu",
+    "onDevice": "Tersimpan di perangkat ini",
+    "onDeviceSub": "Tanpa akun, hanya ada di ponsel ini",
+    "openAll": "Lihat semua video",
     "showMore": "Tampilkan lebih banyak"
   },
   "buttons": {

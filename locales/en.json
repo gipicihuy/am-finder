@@ -79,6 +79,10 @@
     "searchPlaceholder": "Search title or creator...",
     "backToCollections": "Collections",
     "emptyList": "No videos here yet.",
+    "yourVideos": "Your videos",
+    "onDevice": "Saved on this device",
+    "onDeviceSub": "No account, only on this phone",
+    "openAll": "See all videos",
     "showMore": "Show more"
   },
   "buttons": {

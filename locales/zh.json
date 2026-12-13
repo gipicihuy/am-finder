@@ -79,6 +79,10 @@
     "searchPlaceholder": "搜索标题或创作者...",
     "backToCollections": "合集",
     "emptyList": "这里还没有视频。",
+    "yourVideos": "你的视频",
+    "onDevice": "保存在此设备",
+    "onDeviceSub": "无需账号，仅存于这部手机",
+    "openAll": "查看全部视频",
     "showMore": "显示更多"
   },
   "buttons": {

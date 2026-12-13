@@ -85,6 +85,22 @@ const COLLECTION_ICONS: Record<string, ReactNode> = {
   ),
 };
 
+function thumbOf(entry: HistoryEntry): string | undefined {
+  if (entry.thumb) return entry.thumb;
+  const yt = entry.videoId && entry.source === "youtube" ? entry.videoId : youtubeId(entry.url);
+  return yt ? `https://i.ytimg.com/vi/${yt}/mqdefault.jpg` : undefined;
+}
+
+function CollageCell({ entry }: { entry?: HistoryEntry }) {
+  const [failed, setFailed] = useState(false);
+  const src = entry ? thumbOf(entry) : undefined;
+  return src && !failed ? (
+    <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+  ) : (
+    <span className="pustaka-collage-empty" aria-hidden="true" />
+  );
+}
+
 export function PustakaView() {
   const ui = useUi();
   const { locale } = useLocale();
@@ -94,6 +110,7 @@ export function PustakaView() {
   const [newestFirst, setNewestFirst] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [listAll, setListAll] = useState(false);
 
   useEffect(() => {
     const sync = () => setEntries(readHistoryEntries());
@@ -116,7 +133,7 @@ export function PustakaView() {
   }, [entries]);
 
   const q = query.trim().toLowerCase();
-  const showList = view !== "all" || q.length > 0;
+  const showList = view !== "all" || q.length > 0 || listAll;
 
   const list = useMemo(() => {
     const base = entries.filter((entry) => {
@@ -159,7 +176,10 @@ export function PustakaView() {
             role="tab"
             aria-selected={view === value}
             className={`pustaka-tab${view === value ? " is-active" : ""}`}
-            onClick={() => setView(value)}
+            onClick={() => {
+              setView(value);
+              setListAll(false);
+            }}
           >
             {tabLabel[value]}
           </button>
@@ -224,6 +244,41 @@ export function PustakaView() {
 
       {loaded && !showList ? (
         <>
+          <div className="pustaka-summary">
+            <div className="pustaka-summary-top">
+              <div className="pustaka-collage" aria-hidden="true">
+                {[0, 1, 2, 3].map((i) => (
+                  <CollageCell key={entries[i]?.url ?? `empty-${i}`} entry={entries[i]} />
+                ))}
+              </div>
+              <div className="pustaka-summary-text">
+                <strong>{ui.history.yourVideos}</strong>
+                <span>{format(ui.history.count, { count: counts.all })}</span>
+              </div>
+              <button
+                type="button"
+                className="pustaka-summary-go"
+                aria-label={ui.history.openAll}
+                disabled={entries.length === 0}
+                onClick={() => setListAll(true)}
+              >
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M9 5l7 7-7 7" />
+                </svg>
+              </button>
+            </div>
+            <div className="pustaka-summary-row">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="7" y="2.5" width="10" height="19" rx="2.2" />
+                <path d="M11 18.5h2" />
+              </svg>
+              <span className="pustaka-summary-row-text">
+                <strong>{ui.history.onDevice}</strong>
+                <span>{ui.history.onDeviceSub}</span>
+              </span>
+            </div>
+          </div>
+
           <h2 className="pustaka-section">{ui.history.collections}</h2>
           <div className="pustaka-collections">
             {COLLECTION_VIEWS.map((key) => (
@@ -242,12 +297,20 @@ export function PustakaView() {
 
       {loaded && showList ? (
         <>
-          {inCollection ? (
-            <button type="button" className="pustaka-back" onClick={() => setView("all")}>
+          {inCollection || (listAll && view === "all" && !q) ? (
+            <button
+              type="button"
+              className="pustaka-back"
+              onClick={() => {
+                setView("all");
+                setListAll(false);
+              }}
+            >
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M15 5l-7 7 7 7" />
               </svg>
-              {ui.history.backToCollections} · {collectionLabel[view]}
+              {ui.history.backToCollections}
+              {inCollection ? ` · ${collectionLabel[view]}` : ` · ${ui.history.all}`}
             </button>
           ) : null}
           {list.length === 0 ? (
