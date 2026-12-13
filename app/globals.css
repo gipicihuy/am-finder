@@ -8186,24 +8186,28 @@ body[data-feed-open] .lgt-dock {
   white-space: nowrap;
 }
 
-.feed-menu-row-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  margin-top: 6px;
-  padding: 7px 10px;
-  border-radius: 10px;
-  border: 1px solid rgba(250, 204, 21, 0.28);
-  background: rgba(250, 204, 21, 0.1);
-  color: #fcd34d;
+.feed-menu-row-notewrap {
+  display: block;
+  margin-top: 4px;
   font-size: 12.5px;
+  line-height: 1.8;
+}
+
+/* Inline: latar hanya setebal teksnya, ikut membungkus per baris */
+.feed-menu-row-note {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(250, 204, 21, 0.14);
+  color: #fcd34d;
   font-weight: 500;
-  line-height: 1.35;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 .feed-menu-row-note svg {
-  flex: none;
-  margin-top: 1px;
+  display: inline-block;
+  vertical-align: -2px;
+  margin-right: 5px;
 }
 
 /* Baris terkunci: teks tetap terang, hanya switch yang diredupkan */

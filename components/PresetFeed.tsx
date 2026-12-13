@@ -331,12 +331,13 @@ function HeadphoneIcon() {
   );
 }
 
-/** Ikon ponsel untuk catatan "hanya di aplikasi". */
-function PhoneNoteIcon() {
+/** Ikon peringatan (segitiga) untuk catatan "hanya di aplikasi". */
+function WarnNoteIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="6.5" y="2.5" width="11" height="19" rx="2.6" />
-      <path d="M10.5 18.5h3" />
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+      <path d="M12 9.5v4.5" />
+      <path d="M12 17.5h.01" />
     </svg>
   );
 }
@@ -587,9 +588,11 @@ const MenuSheet = memo(function MenuSheet({
                 <span className="feed-menu-row-text">
                   <span className="feed-menu-row-title">{r.title}</span>
                   {r.warn ? (
-                    <span className="feed-menu-row-note">
-                      <PhoneNoteIcon />
-                      <span>{r.sub}</span>
+                    <span className="feed-menu-row-notewrap">
+                      <span className="feed-menu-row-note">
+                        <WarnNoteIcon />
+                        {r.sub}
+                      </span>
                     </span>
                   ) : (
                     <span className="feed-menu-row-sub">{r.sub}</span>
