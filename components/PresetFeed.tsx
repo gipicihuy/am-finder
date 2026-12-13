@@ -318,6 +318,19 @@ function Ico({ children, size = 24 }: { children: React.ReactNode; size?: number
   );
 }
 
+// Ikon bookmark (Khushmeen Sidhu, domain publik, svgrepo.com/svg/410000). Tersimpan: bagian dalamnya terisi.
+const BOOKMARK_OUTER = "M56.0783 107.382C55.4041 108.47 54.645 109.505 53.8083 110.474C41.3062 122.797 28.7751 135.09 16.2149 147.353C14.0892 149.468 11.7634 151.374 9.27033 153.043C5.04205 155.798 1.705 154.135 1.00105 149.114C0.880203 147.788 0.852448 146.455 0.917897 145.124C0.964697 113.828 0.930928 82.5317 1.11293 51.2362C1.18378 38.9257 1.66869 26.6152 2.12109 14.3105C2.32537 11.6584 2.7779 9.03129 3.47299 6.46332C4.21009 3.25696 5.09796 2.39559 8.47798 2.1245C15.3478 1.57324 22.2313 0.939644 29.1155 0.846904C54.251 0.510311 79.3897 0.402671 104.527 0.150391C107.856 0.184034 111.148 0.847844 114.229 2.10645C114.975 2.3557 115.635 2.81229 116.13 3.42268C116.625 4.03307 116.935 4.77187 117.024 5.55211C117.262 7.08419 117.366 8.63381 117.335 10.1839C115.675 53.3361 114.86 96.4946 116.072 139.676C116.054 143.084 115.767 146.486 115.213 149.848C114.88 152.368 112.483 153.852 109.719 153.48C106.933 153.093 104.387 151.697 102.565 149.56C88.7036 134.096 71.7678 122.033 56.0783 107.382Z";
+const BOOKMARK_INNER = "M108.629 7.75387L10.4976 8.46337C10.3676 9.60868 10.2481 10.2502 10.2331 10.8935C10.083 17.6564 9.79098 24.4206 9.83713 31.1822C10.0789 66.5829 10.3705 101.983 10.712 137.382C10.7185 138.076 10.8115 138.769 10.8999 139.936C12.092 138.828 12.9111 138.112 13.6788 137.347C25.9464 125.103 38.2079 112.855 50.4634 100.602C54.9348 96.123 57.7733 96.0063 62.4611 100.122C68.3898 105.326 74.414 110.423 80.3179 115.656C88.7133 123.096 97.0353 130.619 105.398 138.096C105.947 138.504 106.521 138.878 107.115 139.218C104.65 95.2053 107.356 51.7531 108.629 7.75387Z";
+
+function BookmarkIcon({ filled }: { filled?: boolean }) {
+  return (
+    <svg width="24" height="24" viewBox="-18.5 0 155 155" fill="none" aria-hidden="true">
+      <path d={BOOKMARK_OUTER + BOOKMARK_INNER} fill="currentColor" stroke="currentColor" strokeWidth="5" strokeLinejoin="round" />
+      {filled ? <path d={BOOKMARK_INNER} fill="currentColor" /> : null}
+    </svg>
+  );
+}
+
 function DotsGlyph() {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -340,14 +353,18 @@ type DlState = { kind: MediaKind; status: "busy" | "ok" | "error"; message?: str
 const MenuSheet = memo(function MenuSheet({
   item,
   soundOff,
+  saved,
   onClosed,
   onToggleSound,
+  onToggleSave,
   onDownload,
 }: {
   item: FeedItem;
   soundOff: boolean;
+  saved: boolean;
   onClosed: () => void;
   onToggleSound: () => void;
+  onToggleSave: () => void;
   onDownload: (kind: MediaKind) => Promise<{ ok: boolean; message?: string }>;
 }) {
   const ui = useUi();
@@ -449,24 +466,19 @@ const MenuSheet = memo(function MenuSheet({
   const tiles: { key: string; label: string; icon: React.ReactNode; run: () => void; disabled?: boolean; busy?: boolean; hot?: boolean }[] = [
     dlTile("video", ui.search.menuDownloadVideo, <Ico><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></Ico>),
     dlTile("audio", ui.search.menuDownloadSong, <Ico><path d="M9 18V6l10-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm10-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /></Ico>),
+    { key: "save", label: saved ? ui.search.menuSaved : ui.search.menuSave, icon: <BookmarkIcon filled={saved} />, run: onToggleSave, hot: saved },
     { key: "share", label: copied ? ui.buttons.copied : ui.search.menuShare, icon: <Ico><path d="M12 16V4m0 0-4 4m4-4 4 4M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6" /></Ico>, run: () => void onShare() },
   ];
 
-  const rows: { key: string; title: string; sub: string; icon: React.ReactNode; run: () => void }[] = [
+  const rows: { key: string; title: string; sub: string; icon: React.ReactNode; run: () => void; toggle?: boolean }[] = [
     { key: "open", title: ui.search.menuOpenTikTok, sub: ui.search.menuOpenTikTokDesc, icon: <Ico size={22}><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></Ico>, run: onOpen },
     {
       key: "sound",
-      title: soundOff ? ui.result.unmute : ui.result.mute,
-      sub: soundOff ? ui.search.menuUnmuteDesc : ui.search.menuMuteDesc,
-      icon: soundOff ? (
-        <Ico size={22}><path d="M11 5 6 9H3v6h3l5 4V5Z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /></Ico>
-      ) : (
-        <Ico size={22}><path d="M11 5 6 9H3v6h3l5 4V5Z" /><path d="m17 9 5 6m0-6-5 6" /></Ico>
-      ),
-      run: () => {
-        onToggleSound();
-        close();
-      },
+      title: ui.result.mute,
+      sub: ui.search.menuMuteDesc,
+      icon: null,
+      toggle: soundOff,
+      run: onToggleSound,
     },
   ];
 
@@ -508,12 +520,23 @@ const MenuSheet = memo(function MenuSheet({
           ) : null}
           <div className="feed-menu-list">
             {rows.map((r) => (
-              <button key={r.key} type="button" className="feed-menu-row" onClick={r.run}>
+              <button
+                key={r.key}
+                type="button"
+                className="feed-menu-row"
+                onClick={r.run}
+                role={r.toggle === undefined ? undefined : "switch"}
+                aria-checked={r.toggle === undefined ? undefined : r.toggle}
+              >
                 <span className="feed-menu-row-text">
                   <span className="feed-menu-row-title">{r.title}</span>
                   <span className="feed-menu-row-sub">{r.sub}</span>
                 </span>
-                <span className="feed-menu-row-icon">{r.icon}</span>
+                {r.toggle === undefined ? (
+                  <span className="feed-menu-row-icon">{r.icon}</span>
+                ) : (
+                  <span className="feed-menu-switch" data-on={r.toggle ? "1" : undefined} aria-hidden="true" />
+                )}
               </button>
             ))}
           </div>
@@ -543,6 +566,8 @@ export function PresetFeed({
   const [userPaused, setUserPaused] = useState(false);
   const [soundOff, setSoundOff] = useState(false);
   const soundOffRef = useRef(false);
+  // TODO backend: simpan ke akun/server. Sementara hanya state di memori selama feed terbuka.
+  const [savedUrls, setSavedUrls] = useState<Record<string, boolean>>({});
   const [ratios, setRatios] = useState<Record<string, number>>({});
   const elsRef = useRef<Record<number, HTMLVideoElement>>({});
   const adoptHostRef = useRef<HTMLDivElement | null>(null);
@@ -796,6 +821,10 @@ export function PresetFeed({
     root.querySelectorAll("[data-index]").forEach((n) => io.observe(n));
     return () => io.disconnect();
   }, [total]);
+
+  const toggleSave = useCallback((url: string) => {
+    setSavedUrls((prev) => ({ ...prev, [url]: !prev[url] }));
+  }, []);
 
   // ----- Matikan / nyalakan suara dari menu meatball, berlaku untuk semua video di feed -----
   const toggleSound = useCallback(() => {
@@ -1057,8 +1086,10 @@ export function PresetFeed({
           key={menuItem.url}
           item={menuItem}
           soundOff={soundOff}
+          saved={!!savedUrls[menuItem.url]}
           onClosed={() => setMenuUrl(null)}
           onToggleSound={toggleSound}
+          onToggleSave={() => toggleSave(menuItem.url)}
           onDownload={(kind) => menuDownload(menuItem, kind)}
         />
       ) : null}
