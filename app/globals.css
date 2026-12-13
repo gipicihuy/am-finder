@@ -7733,6 +7733,39 @@ body[data-feed-open] .lgt-dock {
   pointer-events: none;
 }
 
+.feed-scan-pill {
+  position: absolute;
+  left: 50%;
+  top: calc(env(safe-area-inset-top, 0px) + 32px);
+  z-index: 4;
+  padding: 9px 18px 9px 12px;
+  border-radius: 999px;
+  background: rgba(12, 12, 13, 0.78);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: feed-scan-pill-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes feed-scan-pill-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% - 8px)) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed-scan-pill {
+    animation: none;
+  }
+}
+
 .feed-back {
   position: absolute;
   left: 12px;
@@ -7901,14 +7934,6 @@ body[data-feed-open] .lgt-dock {
   to {
     transform: rotate(360deg);
   }
-}
-
-.feed-live {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
 }
 
 /* bottom sheet link preset */

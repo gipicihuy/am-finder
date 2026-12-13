@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 
 import type { FindResult } from "@/lib/types";
 import { PresetList } from "@/components/ResultView";
 import { useUi } from "@/components/LocaleProvider";
+import BrandScan from "@/components/BrandScan";
 import { getSecurityToken, withSecurityToken } from "@/lib/anti-scrape-client";
 import { rememberHistoryLink, rememberHistoryResult } from "@/lib/history";
 import { presetPathOf } from "@/lib/tiktok-link";
@@ -23,7 +24,7 @@ export type FeedItem = {
 };
 
 type Lookup =
-  | { state: "running" }
+  | { state: "running"; startedAt: number }
   | { state: "done"; result: FindResult }
   | { state: "error"; message: string };
 
@@ -561,7 +562,7 @@ export function PresetFeed({
       lookupsRef.current = { ...lookupsRef.current, [url]: l };
       setLookups(lookupsRef.current);
     };
-    setLookup({ state: "running" });
+    setLookup({ state: "running", startedAt: Date.now() });
     rememberHistoryLink(url);
     const detailPath = presetPathOf(url);
 
@@ -740,9 +741,11 @@ export function PresetFeed({
         </div>
       ) : null}
 
-      <div className="feed-live" aria-live="polite" role="status">
-        {activeLookup?.state === "running" ? ui.buttons.searching : ""}
-      </div>
+      {activeLookup?.state === "running" ? (
+        <div className="feed-scan-pill">
+          <BrandScan compact title={ui.scan.presets} startTime={activeLookup.startedAt} />
+        </div>
+      ) : null}
 
       {sheet ? <PresetSheet sheet={sheet} handle={sheetItem?.handle} onClosed={() => setSheet(null)} /> : null}
     </div>
