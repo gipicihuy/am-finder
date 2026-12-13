@@ -24,6 +24,8 @@ type Drag = {
   left: number;
   width: number;
   ratio: number;
+  startX: number;
+  startRatio: number;
   applied: number;
   lastSeekAt: number;
 };
@@ -130,9 +132,8 @@ export const FeedSeekbar = memo(function FeedSeekbar({ getVideo, onScrubChange, 
       }
 
       if (drag) {
-        // bar menyusul jari dengan redaman (tidak menempel persis, seperti TikTok)
-        shown += (drag.ratio - shown) * (1 - Math.exp(-dt / 90));
-        if (Math.abs(drag.ratio - shown) < 0.0005) shown = drag.ratio;
+        // scrub relatif (seperti TikTok): mulai dari posisi putar sekarang, digeser sesuai selisih gerak jari
+        shown = drag.ratio;
         setVisible(true);
         const t = shown * dur;
         if (Math.abs(t - drag.applied) > 0.01 && (!video.seeking || now - drag.lastSeekAt > 140)) {
@@ -176,7 +177,7 @@ export const FeedSeekbar = memo(function FeedSeekbar({ getVideo, onScrubChange, 
     raf = requestAnimationFrame(tick);
 
     function ratioAt(clientX: number, d: Drag) {
-      return clamp01((clientX - d.left) / d.width);
+      return clamp01(d.startRatio + (clientX - d.startX) / d.width);
     }
 
     function onDown(e: PointerEvent) {
@@ -186,9 +187,9 @@ export const FeedSeekbar = memo(function FeedSeekbar({ getVideo, onScrubChange, 
       if (!video || !(video.duration > 0)) return;
       e.preventDefault();
       const rect = zone!.getBoundingClientRect();
-      const d: Drag = { id: e.pointerId, video, left: rect.left, width: Math.max(1, rect.width), ratio: 0, applied: -1, lastSeekAt: 0 };
+      const d: Drag = { id: e.pointerId, video, left: rect.left, width: Math.max(1, rect.width), ratio: 0, startX: e.clientX, startRatio: clamp01(video.currentTime / video.duration), applied: -1, lastSeekAt: 0 };
       d.ratio = ratioAt(e.clientX, d);
-      shown = clamp01(video.currentTime / video.duration);
+      shown = d.startRatio;
       drag = d;
       hold = null;
       try {

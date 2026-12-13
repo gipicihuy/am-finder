@@ -8405,8 +8405,6 @@ body[data-feed-open] {
 }
 
 .feed-seek-line {
-  opacity: 0;
-  transition: none;
   position: absolute;
   left: 0;
   right: 0;
@@ -8415,11 +8413,6 @@ body[data-feed-open] {
   pointer-events: none;
 }
 
-.feed-seek.is-shown .feed-seek-line,
-.feed-seek.is-active .feed-seek-line {
-  opacity: 1;
-  transition: opacity 0.3s ease;
-}
 
 .feed-seek-track {
   position: absolute;
@@ -8429,7 +8422,7 @@ body[data-feed-open] {
   height: 2px;
   overflow: hidden;
   border-radius: 999px;
-  background: rgba(72, 72, 74, 0.7);
+  background: transparent;
   transform: translateY(-50%);
   transition:
     height 0.22s cubic-bezier(0.22, 0.9, 0.3, 1),
@@ -8462,11 +8455,15 @@ body[data-feed-open] {
   border-radius: 999px;
   background: #fff;
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
-  opacity: 0;
-  transform: scale(0.4, 0.3);
+  opacity: 1;
+  transform: scale(0.67, 0.15);
   transition:
     transform 0.24s cubic-bezier(0.22, 0.9, 0.3, 1),
     opacity 0.16s ease;
+}
+
+.feed-seek.is-shown .feed-seek-track {
+  background: rgba(72, 72, 74, 0.7);
 }
 
 .feed-seek.is-active .feed-seek-track {
