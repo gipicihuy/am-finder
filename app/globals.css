@@ -7691,38 +7691,6 @@ body[data-feed-open] .lgt-dock {
   z-index: 10000;
   background: #000;
   color: #fff;
-  transform-origin: 50% 55%;
-  animation: feed-in 0.32s cubic-bezier(0.22, 0.9, 0.3, 1) backwards;
-}
-
-.feed-root.is-closing {
-  pointer-events: none;
-  animation: feed-out 0.24s cubic-bezier(0.4, 0, 0.8, 0.4) forwards;
-}
-
-@keyframes feed-in {
-  from {
-    clip-path: inset(38% 12% 38% 12% round 28px);
-  }
-  to {
-    clip-path: inset(0 0 0 0 round 0);
-  }
-}
-
-@keyframes feed-out {
-  from {
-    clip-path: inset(0 0 0 0 round 0);
-  }
-  to {
-    clip-path: inset(38% 12% 38% 12% round 28px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .feed-root,
-  .feed-root.is-closing {
-    animation: none;
-  }
 }
 
 .feed-scroller {
