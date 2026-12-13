@@ -1,5 +1,5 @@
 import { createReadStream, existsSync, statSync } from "node:fs";
-import { readFile, unlink, writeFile, rename } from "node:fs/promises";
+import { unlink } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { execFile } from "node:child_process";
@@ -10,23 +10,14 @@ import { isTikTokUrlExpired } from "@/lib/video-util";
 import { clientIp } from "@/lib/ip";
 import { isBlocked, recordBlockedHit } from "@/lib/blocklist";
 import { reportServerError } from "@/lib/discord";
+import { findPresetEntry, updateCachedPlayUrl } from "@/lib/preset-cache";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const execFileAsync = promisify(execFile);
-const CACHE_FILE = path.join(process.cwd(), "lib", "amfinder.cache.json");
 
 const downloadPromises = new Map<string, Promise<string>>();
-
-async function loadCache(): Promise<Record<string, unknown> | null> {
-  try {
-    const raw = await readFile(CACHE_FILE, "utf8");
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
 
 async function fetchTikTokFromTikwm(id: string): Promise<{ url: string; title: string } | null> {
   try {
@@ -57,46 +48,18 @@ async function fetchTikTokFromTikwm(id: string): Promise<{ url: string; title: s
   return null;
 }
 
-async function updateCachedTikTokPlayUrl(id: string, freshPlayUrl: string) {
-  try {
-    const raw = await readFile(CACHE_FILE, "utf8");
-    const data = JSON.parse(raw);
-    let changed = false;
-    for (const [key, entry] of Object.entries(data)) {
-      if (key.endsWith(`:${id}:all`) || key.endsWith(`:${id}`)) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const v = (entry as any)?.v;
-        if (v?.video) {
-          v.video.playUrl = freshPlayUrl;
-          v.video.playUrlNoWm = freshPlayUrl;
-          changed = true;
-        }
-      }
-    }
-    if (changed) {
-      const tmp = `${CACHE_FILE}.tmp.${Date.now()}`;
-      await writeFile(tmp, JSON.stringify(data));
-      await rename(tmp, CACHE_FILE);
-    }
-  } catch {}
-}
-
 async function getTikTokVideo(id: string): Promise<{ url: string; title: string } | null> {
-  const data = await loadCache();
-  if (data) {
-    const entry =
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      Object.entries(data).find(([key]) => key.endsWith(`:${id}:all`) || key.endsWith(`:${id}`))?.[1] as any;
-    const video = entry?.v?.video;
-    const playUrl = video?.playUrlNoWm || video?.playUrl;
-    if (typeof playUrl === "string" && playUrl.startsWith("http") && !isTikTokUrlExpired(playUrl)) {
-      return { url: playUrl, title: cleanSoundTitle(video?.description || `tiktok-${id}`, 80) };
+  const entry = await findPresetEntry(id);
+  if (entry) {
+    const playUrl = entry.playUrlNoWm || entry.playUrl;
+    if (playUrl && playUrl.startsWith("http") && !isTikTokUrlExpired(playUrl)) {
+      return { url: playUrl, title: cleanSoundTitle(entry.title || `tiktok-${id}`, 80) };
     }
   }
 
   const fresh = await fetchTikTokFromTikwm(id);
   if (fresh) {
-    void updateCachedTikTokPlayUrl(id, fresh.url);
+    void updateCachedPlayUrl(id, fresh.url);
     return fresh;
   }
   return null;
@@ -106,16 +69,8 @@ async function ensureYoutubeVideo(id: string): Promise<{ filePath: string; title
   const filePath = path.join(os.tmpdir(), `amf-yt-${id}.mp4`);
   
   let title = `youtube-${id}`;
-  const data = await loadCache();
-  if (data) {
-    const entry =
-      data[`video:v10:yt:${id}:all`] ??
-      data[`video:v10:yt:${id}`] ??
-      Object.entries(data).find(([key]) => key.endsWith(`:${id}:all`))?.[1];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const v = (entry as any)?.v?.video;
-    if (v?.title) title = cleanSoundTitle(v.title, 80);
-  }
+  const entry = await findPresetEntry(id);
+  if (entry?.title) title = cleanSoundTitle(entry.title, 80);
 
   if (existsSync(filePath)) {
     try {
@@ -212,7 +167,7 @@ export async function GET(
       const fresh = await fetchTikTokFromTikwm(id);
       if (fresh && fresh.url !== tt.url) {
         tt = fresh;
-        void updateCachedTikTokPlayUrl(id, fresh.url);
+        void updateCachedPlayUrl(id, fresh.url);
         upstream = await fetchUpstream(fresh.url);
       }
     }
