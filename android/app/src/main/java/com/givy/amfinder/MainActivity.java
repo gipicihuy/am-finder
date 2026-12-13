@@ -153,7 +153,15 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setBackgroundAudio(boolean on) {
-            if (activity != null) activity.keepAudioInBackground = on;
+            if (activity == null) return;
+            activity.keepAudioInBackground = on;
+            BackgroundWebView view = activity.web;
+            if (view != null) view.setKeepVisible(on);
+        }
+
+        @JavascriptInterface
+        public boolean keepsPageVisible() {
+            return true;
         }
 
         @JavascriptInterface
@@ -198,7 +206,7 @@ public class MainActivity extends Activity {
 
     private static final long VIDEO_END_MARGIN_MS = 350;
 
-    private WebView web;
+    private BackgroundWebView web;
     /** true = pengguna menyalakan "Audio Latar Belakang": WebView tidak dijeda saat app dikecilkan. */
     volatile boolean keepAudioInBackground = false;
     private FrameLayout splash;
@@ -429,7 +437,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         splashStart = SystemClock.uptimeMillis();
 
-        web = new WebView(this);
+        web = new BackgroundWebView(this);
         // Penanda biar halaman monitor bisa membedakan "lewat aplikasi" dengan
         // akurat. Tanpa ini, deteksi nebak dari "; wv)" yang juga dipakai
         // browser in-app milik aplikasi lain.

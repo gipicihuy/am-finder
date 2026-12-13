@@ -1,7 +1,7 @@
 /** Pengaturan "Audio Latar Belakang": video/audio tetap berbunyi saat app dikecilkan atau layar mati. */
 const KEY = "am-bg-audio";
 
-type NativeBridge = { setBackgroundAudio?: (on: boolean) => void };
+type NativeBridge = { setBackgroundAudio?: (on: boolean) => void; keepsPageVisible?: () => boolean };
 
 function nativeBridge(): NativeBridge | undefined {
   if (typeof window === "undefined") return undefined;
@@ -11,6 +11,14 @@ function nativeBridge(): NativeBridge | undefined {
 /** Audio Latar Belakang hanya didukung di APK native; di web selalu dianggap mati. */
 export function isNativeAppEnv(): boolean {
   return nativeBridge() !== undefined;
+}
+
+export function nativeKeepsPageVisible(): boolean {
+  try {
+    return nativeBridge()?.keepsPageVisible?.() === true;
+  } catch {
+    return false;
+  }
 }
 
 export function isBgAudioOn(): boolean {
@@ -72,7 +80,12 @@ function ensureMirror(): HTMLAudioElement {
  * (tidak dijeda user, suara tidak dimatikan). Mengembalikan true bila suara sedang dipegang <audio>.
  */
 export function tickMirror(video: HTMLVideoElement | null | undefined, active: boolean, soundOff = false): boolean {
-  if (typeof document === "undefined" || document.hidden) return mirror !== null && !mirror.paused;
+  if (typeof document === "undefined") return false;
+  if (nativeKeepsPageVisible()) {
+    stopMirror(video, soundOff);
+    return false;
+  }
+  if (document.hidden) return mirror !== null && !mirror.paused;
   if (!video || !active || !isBgAudioOn()) {
     stopMirror(video, soundOff);
     return false;
