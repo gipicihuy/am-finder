@@ -14,6 +14,7 @@ import { LiquidGlassDefs, LiquidGlassPill, useLiquidGlassTabs } from "@/componen
 
 const VIEW_KEY = "amfinder:view";
 const STATE_KEY = "amfinder:search-state";
+const EXPLORE_SEEN_KEY = "amfinder:explore-seen";
 const STATE_TTL = 30 * 60 * 1000; // hasil pencarian yang disimpan kedaluwarsa setelah 30 menit
 import { useUi } from "@/components/LocaleProvider";
 import { format } from "@/lib/i18n";
@@ -562,11 +563,29 @@ export default function SearchTest({
   useEffect(() => {
     let active = true;
     setExploreLoading(true);
-    fetch("/api/explore?limit=36")
+    let seen: string[] = [];
+    try {
+      const parsed: unknown = JSON.parse(localStorage.getItem(EXPLORE_SEEN_KEY) || "[]");
+      if (Array.isArray(parsed)) {
+        seen = parsed.filter((id): id is string => typeof id === "string").slice(0, 24);
+      }
+    } catch {
+      seen = [];
+    }
+    const query = new URLSearchParams({ limit: "36", shuffle: "1" });
+    if (seen.length > 0) query.set("exclude", seen.join(","));
+    fetch(`/api/explore?${query.toString()}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (active && data?.ok && Array.isArray(data.items)) {
-          setExplorePresets(data.items);
+          const items = data.items as ExplorePresetItem[];
+          setExplorePresets(items);
+          try {
+            const shown = items.slice(0, exploreLimitRef.current).map((item) => item.id);
+            localStorage.setItem(EXPLORE_SEEN_KEY, JSON.stringify([...shown, ...seen].slice(0, 12)));
+          } catch {
+            return;
+          }
         }
       })
       .catch(() => {})
