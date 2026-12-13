@@ -331,6 +331,16 @@ function HeadphoneIcon() {
   );
 }
 
+/** Ikon ponsel untuk catatan "hanya di aplikasi". */
+function PhoneNoteIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="6.5" y="2.5" width="11" height="19" rx="2.6" />
+      <path d="M10.5 18.5h3" />
+    </svg>
+  );
+}
+
 /** Ikon speaker dicoret untuk baris Matikan suara. */
 function SpeakerOffIcon() {
   return (
@@ -576,7 +586,14 @@ const MenuSheet = memo(function MenuSheet({
                 {r.lead ? <span className="feed-menu-row-lead">{r.lead}</span> : null}
                 <span className="feed-menu-row-text">
                   <span className="feed-menu-row-title">{r.title}</span>
-                  <span className={r.warn ? "feed-menu-row-sub is-warn" : "feed-menu-row-sub"}>{r.warn ? "⚠️ " : ""}{r.sub}</span>
+                  {r.warn ? (
+                    <span className="feed-menu-row-note">
+                      <PhoneNoteIcon />
+                      <span>{r.sub}</span>
+                    </span>
+                  ) : (
+                    <span className="feed-menu-row-sub">{r.sub}</span>
+                  )}
                 </span>
                 {r.toggle === undefined ? (
                   <span className="feed-menu-row-icon">{r.icon}</span>
