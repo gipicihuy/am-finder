@@ -470,6 +470,22 @@ export function PresetFeed({
     };
   }, []);
 
+  useEffect(() => {
+    const keepUrl = items[active]?.url;
+    const stale = Object.entries(lookupsRef.current).filter(
+      ([url, l]) => l.state === "running" && url !== keepUrl,
+    );
+    if (stale.length === 0) return;
+    const next = { ...lookupsRef.current };
+    for (const [url] of stale) {
+      sourcesRef.current[url]?.close();
+      delete sourcesRef.current[url];
+      delete next[url];
+    }
+    lookupsRef.current = next;
+    setLookups(next);
+  }, [active, items]);
+
   function finish() {
     if (closedRef.current) return;
     closedRef.current = true;
@@ -570,11 +586,14 @@ export function PresetFeed({
     try {
       token = await getSecurityToken();
     } catch {
+      if (lookupsRef.current[url]?.state !== "running") return;
       const message = ui.search.errSecurityShort;
       setLookup({ state: "error", message });
       setSheet({ kind: "error", url, message });
       return;
     }
+
+    if (lookupsRef.current[url]?.state !== "running") return;
 
     const source = new EventSource(withSecurityToken(`/api/find?url=${encodeURIComponent(url)}`, token));
     sourcesRef.current[url] = source;
