@@ -7276,20 +7276,6 @@ html[data-theme="light"] .notice-icon {
   gap: 10px;
 }
 
-.explore-count {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 9px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0;
-  color: var(--muted);
-  background: var(--surface);
-}
-
 .cand-preset-chip {
   display: flex;
   align-items: center;

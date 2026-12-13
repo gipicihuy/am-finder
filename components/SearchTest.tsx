@@ -2381,9 +2381,6 @@ export default function SearchTest({
                         </span>
                         {ui.search.exploreTitle}
                       </h2>
-                      <span className="explore-count" aria-label={`${explorePresets.length} preset`}>
-                        {explorePresets.length}
-                      </span>
                     </div>
                   </div>
 
