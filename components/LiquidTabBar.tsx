@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactElement } from "react";
+import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactElement } from "react";
 
 /* Liquid glass tab bar (port dari liquid-tabbar). Class di-prefix "lgt-" supaya
    tidak bentrok dengan CSS lain. Geometri dihitung di "stage" 862x226 lalu di-scale. */
@@ -18,27 +18,19 @@ const STAGE_H = 226;
 
 const BAR = { left: 40, top: 30, width: 782, height: 166 };
 
-const TAB_COUNT = 3;
-const TAB_W = BAR.width / TAB_COUNT;
-
 const LENS_REST = { width: 258, height: 148 };
 const LENS_PRESSED = { width: 342, height: 186 };
 
 const MAGNIFY = 0.2;
 const BEZEL = 42;
 
-const tabCenter = (index: number) => TAB_W * index + TAB_W / 2;
-
 const clamp = (value: number, min: number, max: number) =>
   Math.min(Math.max(value, min), max);
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-const nearestTab = (x: number) =>
-  clamp(Math.round((x - TAB_W / 2) / TAB_W), 0, TAB_COUNT - 1);
-
-const minLensX = tabCenter(0) - 8;
-const maxLensX = tabCenter(TAB_COUNT - 1) + 8;
+/** Skala lensa relatif terhadap desain asli 3 tab: 4 tab = lensa 3/4 lebar. */
+export const lensScaleFor = (count: number) => (count > 0 ? 3 / count : 1);
 
 
 const LENS_FILTER_ID = "lgt-lens-refraction";
@@ -88,19 +80,19 @@ function buildDisplacementMap(width: number, height: number) {
 const channel = (r: number, g: number, b: number) =>
   `${r} 0 0 0 0  0 ${g} 0 0 0  0 0 ${b} 0 0  0 0 0 1 0`;
 
-function LiquidGlassFilter() {
+function LiquidGlassFilter({ width, height }: { width: number; height: number }) {
   const imageRef = useRef<SVGFEImageElement>(null);
 
   useEffect(() => {
-    const url = buildDisplacementMap(LENS_PRESSED.width, LENS_PRESSED.height);
+    const url = buildDisplacementMap(width, height);
     const node = imageRef.current;
     if (!node || !url) return;
     node.setAttribute("href", url);
     node.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", url);
-  }, []);
+  }, [width, height]);
 
-  const w = LENS_PRESSED.width;
-  const h = LENS_PRESSED.height;
+  const w = width;
+  const h = height;
 
   return (
     <svg className="lgt-filter-defs" width="0" height="0" aria-hidden="true" focusable="false">
@@ -188,6 +180,17 @@ function LensItem({ tab }: { tab: TabDefinition }) {
 }
 
 function TabBar({ tabs, active, onChange }: TabBarProps) {
+  // Semua geometri turunan dari jumlah tab - jangan hardcode 3.
+  const count = tabs.length;
+  const tabW = BAR.width / count;
+  const lensScale = lensScaleFor(count);
+  const lensRestW = LENS_REST.width * lensScale;
+  const lensPressedW = LENS_PRESSED.width * lensScale;
+  const tabCenter = (index: number) => tabW * index + tabW / 2;
+  const nearestTab = (x: number) => clamp(Math.round((x - tabW / 2) / tabW), 0, count - 1);
+  const minLensX = tabCenter(0) - 8;
+  const maxLensX = tabCenter(count - 1) + 8;
+
   const barRef = useRef<HTMLDivElement>(null);
   const baseRef = useRef<HTMLDivElement>(null);
   const lensRef = useRef<HTMLDivElement>(null);
@@ -234,7 +237,7 @@ function TabBar({ tabs, active, onChange }: TabBarProps) {
     const po = clamp(m.p, 0, 1);
     const speed = Math.min(1, Math.abs(m.vx) / 1800);
 
-    const w = lerp(LENS_REST.width, LENS_PRESSED.width, pc) * (1 - 0.1 * speed);
+    const w = lerp(lensRestW, lensPressedW, pc) * (1 - 0.1 * speed);
     const h = lerp(LENS_REST.height, LENS_PRESSED.height, pc) * (1 + 0.05 * speed);
     const left = m.x - w / 2;
     const top = BAR.height / 2 - h / 2;
@@ -256,7 +259,7 @@ function TabBar({ tabs, active, onChange }: TabBarProps) {
 
     const items = base.children;
     for (let i = 0; i < items.length; i++) {
-      const near = clamp(1 - Math.abs(m.x - tabCenter(i)) / (TAB_W * 0.55), 0, 1);
+      const near = clamp(1 - Math.abs(m.x - tabCenter(i)) / (tabW * 0.55), 0, 1);
       (items[i] as HTMLElement).style.setProperty("--fill", String((1 - po) * near));
     }
 
@@ -274,7 +277,7 @@ function TabBar({ tabs, active, onChange }: TabBarProps) {
       base.style.maskImage = mask;
       base.style.webkitMaskImage = mask;
     }
-  }, []);
+  }, [lensRestW, lensPressedW, tabW]);
 
   const tick = useCallback(
     (time: number) => {
@@ -339,7 +342,7 @@ function TabBar({ tabs, active, onChange }: TabBarProps) {
     kick();
   }, [active, kick]);
 
-  const tabAt = (px: number) => clamp(Math.floor(px / TAB_W), 0, TAB_COUNT - 1);
+  const tabAt = (px: number) => clamp(Math.floor(px / tabW), 0, count - 1);
 
   const toBarX = (clientX: number) => {
     const rect = barRef.current!.getBoundingClientRect();
@@ -412,7 +415,7 @@ function TabBar({ tabs, active, onChange }: TabBarProps) {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "ArrowRight") onChange(Math.min(active + 1, TAB_COUNT - 1));
+    if (event.key === "ArrowRight") onChange(Math.min(active + 1, count - 1));
     if (event.key === "ArrowLeft") onChange(Math.max(active - 1, 0));
   };
 
@@ -431,7 +434,7 @@ function TabBar({ tabs, active, onChange }: TabBarProps) {
     >
       <div className="lgt-bar-glass" />
       <div className="lgt-bar-tint" ref={tintRef} />
-      <div className="lgt-items lgt-base" ref={baseRef} style={{ width: BAR.width, height: BAR.height }}>
+      <div className="lgt-items lgt-base" ref={baseRef} style={{ width: BAR.width, height: BAR.height, "--lgt-count": tabs.length } as CSSProperties}>
         {tabs.map((tab, index) => (
           <BaseItem key={tab.id} tab={tab} active={index === active} />
         ))}
@@ -440,7 +443,7 @@ function TabBar({ tabs, active, onChange }: TabBarProps) {
         <div className="lgt-lens-fill" ref={fillRef} />
         <div className="lgt-lens-glass" ref={glassRef} />
         <div className="lgt-lens-content" ref={contentRef} style={{ width: BAR.width, height: BAR.height }}>
-          <div className="lgt-items" style={{ width: BAR.width, height: BAR.height }}>
+          <div className="lgt-items" style={{ width: BAR.width, height: BAR.height, "--lgt-count": tabs.length } as CSSProperties}>
             {tabs.map((tab) => (
               <LensItem key={tab.id} tab={tab} />
             ))}
@@ -475,7 +478,7 @@ export function LiquidTabBar({
 
   return (
     <div className="lgt-dock">
-      <LiquidGlassFilter />
+      <LiquidGlassFilter width={LENS_PRESSED.width * lensScaleFor(tabs.length)} height={LENS_PRESSED.height} />
       <div className="lgt-frame" style={{ width: STAGE_W * scale, height: STAGE_H * scale }}>
         <div className="lgt-stage" style={{ width: STAGE_W, height: STAGE_H, transform: `scale(${scale})` }}>
           <TabBar tabs={tabs} active={active} onChange={onChange} />

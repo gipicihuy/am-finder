@@ -7,10 +7,11 @@ import { LiquidTabBar, type LiquidTabDefinition } from "@/components/LiquidTabBa
 import { useUi } from "@/components/LocaleProvider";
 import { SectionOrnament } from "@/components/Ornament";
 import { Faq } from "@/components/Faq";
+import { JelajahView } from "@/components/JelajahView";
 
-type NavId = "url" | "search" | "history";
+type NavId = "url" | "search" | "jelajah" | "history";
 
-const NAV_IDS: NavId[] = ["url", "search", "history"];
+const NAV_IDS: NavId[] = ["url", "search", "jelajah", "history"];
 
 interface IconProps {
   filled?: boolean;
@@ -78,6 +79,29 @@ function SearchIcon() {
   );
 }
 
+// Kompas: jarum di dalam lingkaran. Outline & filled satu gaya dengan ikon lain.
+function JelajahIcon({ filled }: IconProps) {
+  if (filled) {
+    return (
+      <svg {...svgBase} className="lgt-icon" fill="currentColor" stroke="none">
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M12 2.6a9.4 9.4 0 1 0 0 18.8 9.4 9.4 0 0 0 0-18.8Zm4.9 4.5-2.8 6.6-6.6 2.8 2.8-6.6 6.6-2.8Z"
+        />
+        <path d="m12.6 11.4-3.1 1.3 1.3-3.1 3.1-1.3-1.3 3.1Z" fill="#0b0d12" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...svgBase} className="lgt-icon" fill="none" stroke="currentColor" strokeWidth={1.9}>
+      <circle cx="12" cy="12" r="9.4" />
+      <path d="m16.9 7.1-2.8 6.6-6.6 2.8 2.8-6.6 6.6-2.8Z" strokeLinejoin="round" />
+      <path d="m12.6 11.4-3.1 1.3 1.3-3.1 3.1-1.3-1.3 3.1Z" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 function HistoryIcon({ filled }: IconProps) {
   if (filled) {
     return (
@@ -100,12 +124,14 @@ function HistoryIcon({ filled }: IconProps) {
 const ICONS: Record<NavId, LiquidTabDefinition["Icon"]> = {
   url: LinkIcon,
   search: SearchIcon,
+  jelajah: JelajahIcon,
   history: HistoryIcon,
 };
 
-const LABEL_KEYS: Record<NavId, "viaUrl" | "find" | "history"> = {
+const LABEL_KEYS: Record<NavId, "viaUrl" | "find" | "jelajah" | "history"> = {
   url: "viaUrl",
   search: "find",
+  jelajah: "jelajah",
   history: "history",
 };
 
@@ -126,7 +152,9 @@ export function DemoBottomNavView() {
 
   return (
     <div className="demo-nav-page">
-      {active === "history" ? (
+      {active === "jelajah" ? (
+        <JelajahView onExit={() => setActive("url")} />
+      ) : active === "history" ? (
         <PustakaView />
       ) : (
         <>

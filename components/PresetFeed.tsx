@@ -94,7 +94,7 @@ function FeedVideo({
 }: {
   item: FeedItem;
   index: number;
-  preload: "auto" | "metadata";
+  preload: "auto" | "metadata" | "none";
   register: (index: number, el: HTMLVideoElement | null) => void;
   onMeta: (url: string, w: number, h: number) => void;
   onFail: () => void;
@@ -552,12 +552,18 @@ export function PresetFeed({
   startIndex,
   adopt,
   onClose,
+  onNeedMore,
+  loadingMore,
 }: {
   items: FeedItem[];
   startIndex: number;
   /** Video preview grid yang sedang berjalan: dipindah utuh ke feed supaya tidak putus sedetik pun. */
   adopt?: HTMLVideoElement | null;
   onClose: (lastIndex: number, info: FeedCloseInfo) => void;
+  /** Dipanggil saat sisa item di depan <= 3 (feed tak berujung, mis. Jelajah). */
+  onNeedMore?: () => void;
+  /** true saat halaman berikutnya sedang diambil. */
+  loadingMore?: boolean;
 }) {
   const ui = useUi();
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -590,6 +596,13 @@ export function PresetFeed({
   const closedRef = useRef(false);
 
   const total = items.length;
+
+  // Hormati mode hemat data: jangan preload video berikutnya.
+  const [saveData, setSaveData] = useState(false);
+  useEffect(() => {
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    setSaveData(conn?.saveData === true);
+  }, []);
 
   // ----- kunci scroll body + sembunyikan bottom nav, kembalikan saat keluar -----
   useLayoutEffect(() => {
@@ -703,6 +716,19 @@ export function PresetFeed({
     applyPlayback();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, userPaused]);
+
+  // ----- tab tersembunyi: jeda; balik lagi: lanjut (kecuali user menjeda) -----
+  useEffect(() => {
+    const onVis = () => {
+      if (document.hidden) {
+        elsRef.current[activeRef.current]?.pause();
+      } else {
+        applyPlaybackRef.current();
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
 
   const onMeta = useCallback((url: string, w: number, h: number) => {
     if (w > 0 && h > 0) setRatios((r) => (r[url] === w / h ? r : { ...r, [url]: w / h }));
@@ -823,6 +849,12 @@ export function PresetFeed({
     root.querySelectorAll("[data-index]").forEach((n) => io.observe(n));
     return () => io.disconnect();
   }, [total]);
+
+  // ----- minta halaman berikutnya saat sisa item di depan tinggal <= 3 -----
+  useEffect(() => {
+    if (!onNeedMore || loadingMore) return;
+    if (total > 0 && active >= total - 3) onNeedMore();
+  }, [active, total, loadingMore, onNeedMore]);
 
   const toggleSave = useCallback((url: string) => {
     setSavedUrls((prev) => ({ ...prev, [url]: !prev[url] }));
@@ -1031,7 +1063,15 @@ export function PresetFeed({
                     <FeedVideo
                       item={item}
                       index={idx}
-                      preload={idx >= active && idx <= active + 1 ? "auto" : "metadata"}
+                      preload={
+                        saveData
+                          ? idx === active
+                            ? "auto"
+                            : "none"
+                          : idx >= active && idx <= active + 1
+                            ? "auto"
+                            : "metadata"
+                      }
                       register={registerEl}
                       onMeta={onMeta}
                       onFail={() => setFailed((f) => ({ ...f, [item.url]: true }))}
@@ -1086,6 +1126,12 @@ export function PresetFeed({
       ) : null}
 
       <FeedSeekbar getVideo={getActiveVideo} onScrubChange={onScrubChange} label={ui.result.seek} />
+
+      {loadingMore ? (
+        <div className="feed-loading-pill" aria-hidden="true">
+          <span className="feed-spinner" />
+        </div>
+      ) : null}
 
       {activeLookup?.state === "running" ? (
         <div className="feed-scan-pill">

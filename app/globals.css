@@ -7360,6 +7360,106 @@ body:has(.demo-nav-page) .footer-inner {
   padding-bottom: 112px;
 }
 
+/* ----- Tab Jelajah (/demo-nav) ----- */
+.jelajah-state {
+  min-height: 62vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px 20px 132px;
+  text-align: center;
+}
+
+.jelajah-state p {
+  margin: 0;
+  max-width: 34ch;
+  font-size: 15px;
+  line-height: 1.5;
+  opacity: 0.78;
+}
+
+.jelajah-retry {
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, currentColor 34%, transparent);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.jelajah-retry:hover {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.jelajah-skeleton {
+  position: relative;
+  width: min(420px, 100%);
+  height: 210px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.jelajah-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, currentColor 8%, transparent), transparent);
+  animation: jelajah-shimmer 1.3s ease-in-out infinite;
+}
+
+.jelajah-skeleton-bar {
+  position: absolute;
+  inset: 22px 22px 72px;
+  border-radius: 14px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+.jelajah-skeleton-meta {
+  width: 62%;
+  height: 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.jelajah-skeleton-meta.short {
+  width: 38%;
+}
+
+@keyframes jelajah-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.feed-loading-pill {
+  position: absolute;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: rgba(20, 20, 24, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+
 .demo-nav-hero {
   margin-bottom: 20px;
 }
@@ -7532,7 +7632,7 @@ html[data-theme="light"] .lgt-dock {
 }
 
 .lgt-item {
-  width: 260.6667px;
+  width: calc(100% / var(--lgt-count, 3));
   height: 100%;
   display: flex;
   flex-direction: column;
