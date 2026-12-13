@@ -33,7 +33,7 @@
     "items": {
       "viaUrl": "Via URL",
       "find": "Cari Preset",
-      "history": "Histori",
+      "history": "Pustaka",
       "apk": "Unduh APK",
       "versionInfo": "Info Versi",
       "whatsapp": "Saluran WhatsApp",
@@ -50,24 +50,24 @@
     "title": "Cari link preset"
   },
   "history": {
-    "title": "Histori",
+    "title": "Pustaka",
     "tagline": "Video yang pernah kamu cek, tersimpan di perangkat ini.",
     "count": "{count} video",
-    "filtersLabel": "Filter histori",
+    "filtersLabel": "Filter pustaka",
     "all": "Semua",
     "found": "Ketemu",
     "notFound": "Tidak ketemu",
     "none": "Kosong",
     "unknown": "Tersimpan",
     "presetCount": "{count} preset",
-    "emptyTitle": "Belum ada histori",
+    "emptyTitle": "Pustaka masih kosong",
     "emptyText": "Video yang kamu cek bakal muncul di sini.",
     "emptyAction": "Cari preset",
     "earlier": "Sebelumnya",
     "today": "Hari ini",
     "yesterday": "Kemarin",
     "daysAgo": "{count} hari lalu",
-    "openLabel": "Buka histori {title}",
+    "openLabel": "Buka {title}",
     "showMore": "Tampilkan lebih banyak"
   },
   "buttons": {

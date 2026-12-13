@@ -66,8 +66,9 @@ function SearchIcon() {
 function ClockIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
+      <rect x="3.5" y="4" width="4" height="16" rx="1" />
+      <rect x="9.5" y="4" width="4" height="16" rx="1" />
+      <path d="M15.6 6.1l3.9-1 3.4 13.7-3.9 1z" strokeLinejoin="round" />
     </svg>
   );
 }

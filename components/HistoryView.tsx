@@ -78,11 +78,12 @@ function clockOf(entry: HistoryEntry, locale: Locale): string {
   return CLOCK_FORMAT[locale].format(date);
 }
 
-function ClockIcon() {
+function LibraryIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
+      <rect x="3.5" y="4" width="4" height="16" rx="1" />
+      <rect x="9.5" y="4" width="4" height="16" rx="1" />
+      <path d="M15.6 6.1l3.9-1 3.4 13.7-3.9 1z" />
     </svg>
   );
 }
@@ -274,7 +275,7 @@ export function HistoryView() {
       {loaded && filtered.length === 0 ? (
         <div className="history-empty">
           <span className="history-empty-icon" aria-hidden="true">
-            <ClockIcon />
+            <LibraryIcon />
           </span>
           <strong>{ui.history.emptyTitle}</strong>
           <p>{ui.history.emptyText}</p>

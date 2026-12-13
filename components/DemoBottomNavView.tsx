@@ -82,18 +82,17 @@ function HistoryIcon({ filled }: IconProps) {
   if (filled) {
     return (
       <svg {...svgBase} className="lgt-icon" fill="currentColor" stroke="none">
-        <path
-          fillRule="evenodd"
-          clipRule="evenodd"
-          d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-1 3h2v5.3l3.35 1.95-1 1.72L11 12.45V6Z"
-        />
+        <rect x="3.5" y="4" width="4" height="16" rx="1" />
+        <rect x="9.5" y="4" width="4" height="16" rx="1" />
+        <path d="M15.6 6.1l3.9-1 3.4 13.7-3.9 1z" />
       </svg>
     );
   }
   return (
     <svg {...svgBase} className="lgt-icon" fill="none" stroke="currentColor" strokeWidth={1.9}>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
+      <rect x="3.5" y="4" width="4" height="16" rx="1" />
+      <rect x="9.5" y="4" width="4" height="16" rx="1" />
+      <path d="M15.6 6.1l3.9-1 3.4 13.7-3.9 1z" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -114,7 +113,7 @@ export function DemoBottomNavView() {
   const ui = useUi();
   const [active, setActive] = useState<NavId>("url");
 
-  // Nama tab sama persis dengan menu am-finder (Via URL / Cari Preset / Histori).
+  // Nama tab sama persis dengan menu am-finder (Via URL / Cari Preset / Pustaka).
   const tabs = useMemo<LiquidTabDefinition[]>(
     () =>
       NAV_IDS.map((id) => ({
