@@ -70,6 +70,8 @@ public class MainActivity extends Activity {
 
     private static final String TAG = "AMFinder";
     private static final String HOME = "https://amfinder.web.id/";
+    /** Halaman pertama yang dimuat APK. Sementara ke /demo-nav untuk pengujian; ganti ke HOME untuk kembali normal. */
+    private static final String START_URL = HOME + "demo-nav";
     private static final String HOST = "amfinder.web.id";
     private static final int ACCENT = 0xFF05FAA8;
     private static final int BG = 0xFF0F0F10;
@@ -589,7 +591,7 @@ public class MainActivity extends Activity {
         });
 
         if (savedInstanceState == null) {
-            web.loadUrl(HOME);
+            web.loadUrl(START_URL);
         } else {
             web.restoreState(savedInstanceState);
         }
