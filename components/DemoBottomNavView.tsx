@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Finder } from "@/components/Finder";
 import { PustakaView } from "@/components/PustakaView";
 import { LiquidTabBar, type LiquidTabDefinition } from "@/components/LiquidTabBar";
@@ -138,6 +138,7 @@ const LABEL_KEYS: Record<NavId, "viaUrl" | "find" | "jelajah" | "history"> = {
 export function DemoBottomNavView() {
   const ui = useUi();
   const [active, setActive] = useState<NavId>("url");
+  const jelajahReturnRef = useRef<NavId>("url");
 
   // Nama tab sama persis dengan menu am-finder (Via URL / Cari Preset / Pustaka).
   const tabs = useMemo<LiquidTabDefinition[]>(
@@ -153,7 +154,12 @@ export function DemoBottomNavView() {
   return (
     <div className="demo-nav-page">
       {active === "jelajah" ? (
-        <JelajahView />
+        <JelajahView
+          onExit={() => {
+            setActive(jelajahReturnRef.current);
+            jelajahReturnRef.current = "url";
+          }}
+        />
       ) : active === "history" ? (
         <PustakaView />
       ) : (
@@ -171,8 +177,8 @@ export function DemoBottomNavView() {
             shortPlaceholder
             feedMode
             onSeeMoreExplore={() => {
+              jelajahReturnRef.current = "search";
               setActive("jelajah");
-              window.scrollTo({ top: 0 });
             }}
             initialMode={active === "search" ? "search" : "url"}
             idleExtra={
