@@ -1,6 +1,6 @@
 "use client";
 
-import { isBgAudioOn, setBgAudio, syncBgAudioToNative } from "@/lib/bgAudio";
+import { handoffBackToVideo, handoffToAudio, isBgAudioOn, setBgAudio, stopAudioHandoff, syncBgAudioToNative } from "@/lib/bgAudio";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FindResult } from "@/lib/types";
 import { PresetList } from "@/components/ResultView";
@@ -760,16 +760,24 @@ export function PresetFeed({
   // ----- tab tersembunyi: jeda; balik lagi: lanjut (kecuali user menjeda) -----
   useEffect(() => {
     syncBgAudioToNative();
+    const stopHandoff = stopAudioHandoff;
     const onVis = () => {
       if (document.hidden) {
-        if (isBgAudioOn()) return;
+        if (isBgAudioOn()) {
+          if (!pausedRef.current && !soundOffRef.current) handoffToAudio(elsRef.current[activeRef.current]);
+          return;
+        }
         elsRef.current[activeRef.current]?.pause();
       } else {
+        handoffBackToVideo(elsRef.current[activeRef.current]);
         applyPlaybackRef.current();
       }
     };
     document.addEventListener("visibilitychange", onVis);
-    return () => document.removeEventListener("visibilitychange", onVis);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      stopHandoff();
+    };
   }, []);
 
   const onMeta = useCallback((url: string, w: number, h: number) => {

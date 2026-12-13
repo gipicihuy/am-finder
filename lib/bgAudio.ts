@@ -33,3 +33,73 @@ export function syncBgAudioToNative(): void {
     /* APK lama tanpa method ini */
   }
 }
+
+/* ---- Fallback browser: Chrome/Safari HP menjeda <video> saat tab disembunyikan, tapi <audio> boleh jalan. ---- */
+
+let bgAudioEl: HTMLAudioElement | null = null;
+
+/** App/APK native sudah menjaga WebView tetap hidup, jadi tidak perlu serah-terima ke <audio>. */
+function isNativeApp(): boolean {
+  return nativeBridge() !== undefined;
+}
+
+/** Tab disembunyikan: lanjutkan suara video lewat <audio> dari sumber & posisi yang sama. */
+export function handoffToAudio(video: HTMLVideoElement | null | undefined): void {
+  if (!video || isNativeApp() || !isBgAudioOn()) return;
+  const src = video.currentSrc || video.src;
+  if (!src) return;
+  stopAudioHandoff();
+  const audio = new Audio();
+  audio.preload = "auto";
+  audio.loop = true;
+  audio.src = src;
+  const start = video.currentTime;
+  const begin = () => {
+    try {
+      audio.currentTime = start;
+    } catch {
+      /* posisi belum bisa diset, mulai dari awal */
+    }
+    void audio.play().then(
+      () => video.pause(),
+      () => {
+        /* diblokir browser: biarkan video apa adanya */
+      },
+    );
+  };
+  if (audio.readyState >= 1) begin();
+  else audio.addEventListener("loadedmetadata", begin, { once: true });
+  bgAudioEl = audio;
+  try {
+    if ("mediaSession" in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: "AM Finder" });
+      navigator.mediaSession.setActionHandler("pause", () => audio.pause());
+      navigator.mediaSession.setActionHandler("play", () => void audio.play());
+    }
+  } catch {
+    /* Media Session tidak didukung */
+  }
+}
+
+/** Kembali ke tab: hentikan <audio>, video lanjut dari posisi terakhir. Mengembalikan true bila ada serah-terima. */
+export function handoffBackToVideo(video: HTMLVideoElement | null | undefined): boolean {
+  if (!bgAudioEl) return false;
+  const t = bgAudioEl.currentTime;
+  stopAudioHandoff();
+  if (video && Number.isFinite(t)) {
+    try {
+      video.currentTime = t;
+    } catch {
+      /* abaikan */
+    }
+  }
+  return true;
+}
+
+export function stopAudioHandoff(): void {
+  if (!bgAudioEl) return;
+  bgAudioEl.pause();
+  bgAudioEl.removeAttribute("src");
+  bgAudioEl.load();
+  bgAudioEl = null;
+}
