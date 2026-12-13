@@ -7692,36 +7692,29 @@ body[data-feed-open] .lgt-dock {
   background: #000;
   color: #fff;
   transform-origin: 50% 55%;
-  animation: feed-in 0.28s cubic-bezier(0.22, 0.9, 0.3, 1) both;
+  animation: feed-in 0.32s cubic-bezier(0.22, 0.9, 0.3, 1) backwards;
 }
 
 .feed-root.is-closing {
   pointer-events: none;
-  animation: feed-out 0.24s cubic-bezier(0.4, 0, 0.8, 0.4) both;
+  animation: feed-out 0.24s cubic-bezier(0.4, 0, 0.8, 0.4) forwards;
 }
 
 @keyframes feed-in {
   from {
-    opacity: 0;
-    transform: scale(0.94) translate3d(0, 14px, 0);
-    border-radius: 22px;
+    clip-path: inset(38% 12% 38% 12% round 28px);
   }
   to {
-    opacity: 1;
-    transform: none;
-    border-radius: 0;
+    clip-path: inset(0 0 0 0 round 0);
   }
 }
 
 @keyframes feed-out {
   from {
-    opacity: 1;
-    transform: none;
+    clip-path: inset(0 0 0 0 round 0);
   }
   to {
-    opacity: 0;
-    transform: scale(0.94) translate3d(0, 14px, 0);
-    border-radius: 22px;
+    clip-path: inset(38% 12% 38% 12% round 28px);
   }
 }
 
