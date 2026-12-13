@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { HistoryRow, LibraryIcon } from "@/components/HistoryView";
 import { useLocale, useUi } from "@/components/LocaleProvider";
 import { SectionOrnament } from "@/components/Ornament";
+import { TikTokLogo, YouTubeLogo } from "@/components/SupportedLinks";
 import { format } from "@/lib/i18n";
 import { HISTORY_UPDATED_EVENT, readHistoryEntries, type HistoryEntry } from "@/lib/history";
 import { youtubeId } from "@/lib/tiktok-link";
@@ -71,18 +72,8 @@ const COLLECTION_ICONS: Record<string, ReactNode> = {
       <path d="M9 9l6 6M15 9l-6 6" />
     </svg>
   ),
-  tiktok: (
-    <svg {...svg}>
-      <ellipse cx="7.2" cy="17.6" rx="3.3" ry="2.9" transform="rotate(-18 7.2 17.6)" />
-      <path d="M10.2 16.9V4.6c0-.6.5-1 1.1-.9 3.4.8 5.4 2.6 5.7 5.7" />
-    </svg>
-  ),
-  youtube: (
-    <svg {...svg}>
-      <rect x="2.5" y="5.5" width="19" height="13" rx="4" />
-      <path d="M10 9.2v5.6l4.8-2.8z" />
-    </svg>
-  ),
+  tiktok: <TikTokLogo className="pustaka-logo-tiktok" />,
+  youtube: <YouTubeLogo className="pustaka-logo-youtube" />,
 };
 
 function thumbOf(entry: HistoryEntry): string | undefined {
@@ -111,6 +102,13 @@ export function PustakaView() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [listAll, setListAll] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+
+  // Waktu relatif ("5 menit yang lalu") diperbarui tiap 30 detik.
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const sync = () => setEntries(readHistoryEntries());
@@ -325,7 +323,7 @@ export function PustakaView() {
             <div className="history-list">
               <section className="history-group">
                 {list.map((entry) => (
-                  <HistoryRow key={entry.url} entry={entry} locale={locale} ui={ui} />
+                  <HistoryRow key={entry.url} entry={entry} locale={locale} ui={ui} now={now} />
                 ))}
               </section>
             </div>

@@ -47,6 +47,29 @@ const DATE_YEAR_FORMAT: Record<Locale, Intl.DateTimeFormat> = {
   my: new Intl.DateTimeFormat(INTL_LOCALE.my, { day: "numeric", month: "short", year: "numeric" }),
 };
 
+const RELATIVE_FORMAT: Record<Locale, Intl.RelativeTimeFormat> = {
+  id: new Intl.RelativeTimeFormat(INTL_LOCALE.id, { numeric: "auto" }),
+  en: new Intl.RelativeTimeFormat(INTL_LOCALE.en, { numeric: "auto" }),
+  zh: new Intl.RelativeTimeFormat(INTL_LOCALE.zh, { numeric: "auto" }),
+  my: new Intl.RelativeTimeFormat(INTL_LOCALE.my, { numeric: "auto" }),
+};
+
+// "5 menit yang lalu", "2 jam yang lalu", "3 hari yang lalu", dst.
+function relativeOf(entry: HistoryEntry, now: number, locale: Locale, ui: ReturnType<typeof useUi>): string {
+  if (!entry.at || Number.isNaN(entry.at)) return "";
+  const seconds = Math.max(0, Math.round((now - entry.at) / 1000));
+  if (seconds < 60) return ui.history.justNow;
+  const rtf = RELATIVE_FORMAT[locale];
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return rtf.format(-minutes, "minute");
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return rtf.format(-hours, "hour");
+  const days = Math.floor(hours / 24);
+  if (days < 30) return rtf.format(-days, "day");
+  if (days < 365) return rtf.format(-Math.floor(days / 30), "month");
+  return rtf.format(-Math.floor(days / 365), "year");
+}
+
 function statusOf(entry: HistoryEntry): Status {
   if (entry.found === true) return "found";
   if (entry.found === false) return "missing";
@@ -130,10 +153,21 @@ function RowThumb({ entry }: { entry: HistoryEntry }) {
   );
 }
 
-function RowBody({ entry, locale, ui }: { entry: HistoryEntry; locale: Locale; ui: ReturnType<typeof useUi> }) {
+function RowBody({
+  entry,
+  locale,
+  ui,
+  now,
+}: {
+  entry: HistoryEntry;
+  locale: Locale;
+  ui: ReturnType<typeof useUi>;
+  now?: number;
+}) {
   const status = statusOf(entry);
   const author = entry.author?.replace(/^@/, "");
-  const meta = [author ? `@${author}` : "", clockOf(entry, locale)].filter(Boolean).join(" · ");
+  const when = now === undefined ? clockOf(entry, locale) : relativeOf(entry, now, locale, ui);
+  const meta = [author ? `@${author}` : "", when].filter(Boolean).join(" · ");
   return (
     <>
       <RowThumb entry={entry} />
@@ -146,11 +180,22 @@ function RowBody({ entry, locale, ui }: { entry: HistoryEntry; locale: Locale; u
   );
 }
 
-export function HistoryRow({ entry, locale, ui }: { entry: HistoryEntry; locale: Locale; ui: ReturnType<typeof useUi> }) {
+export function HistoryRow({
+  entry,
+  locale,
+  ui,
+  now,
+}: {
+  entry: HistoryEntry;
+  locale: Locale;
+  ui: ReturnType<typeof useUi>;
+  /** Kalau diisi, waktu tampil relatif ("5 menit yang lalu") dan bukan jam. */
+  now?: number;
+}) {
   const isMissing = entry.found === false;
   const href = isMissing ? null : entry.detailPath || entry.url;
   const label = format(ui.history.openLabel, { title: entry.title || entry.url });
-  const body = <RowBody entry={entry} locale={locale} ui={ui} />;
+  const body = <RowBody entry={entry} locale={locale} ui={ui} now={now} />;
 
   // Video yang presetnya tidak ketemu tetap disimpan di histori, tapi jangan
   // bisa diklik ke halaman detail. Tidak ada yang perlu dibuka di sana.

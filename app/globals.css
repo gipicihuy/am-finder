@@ -8651,6 +8651,22 @@ body[data-feed-open] {
 .pustaka-coll-icon {
   display: flex;
   flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+}
+
+.pustaka-logo-tiktok {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: block;
+}
+
+.pustaka-logo-youtube {
+  width: 28px;
+  height: auto;
+  display: block;
 }
 
 .pustaka-coll-name {
@@ -8789,4 +8805,3 @@ body[data-feed-open] {
 .pustaka-summary-row-text span {
   font-size: 13.5px;
 }
-
