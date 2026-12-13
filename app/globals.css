@@ -8155,6 +8155,15 @@ body[data-feed-open] .lgt-dock {
   opacity: 0.55;
 }
 
+.feed-menu-row-lead {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  color: var(--foreground);
+}
+
 .feed-menu-row-text {
   flex: 1;
   min-width: 0;

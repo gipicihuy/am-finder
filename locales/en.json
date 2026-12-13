@@ -281,6 +281,8 @@
     "menuOpenTikTok": "Open in TikTok",
     "menuOpenTikTokDesc": "See the original video in the TikTok app",
     "menuMuteDesc": "Silence the video that is playing",
+    "menuBgAudio": "Background Audio",
+    "menuBgAudioDesc": "Keep audio playing while the app is in the background",
     "menuSave": "Save",
     "menuSaved": "Saved",
     "menuDownloadVideo": "Download video",

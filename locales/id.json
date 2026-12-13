@@ -281,6 +281,8 @@
     "menuOpenTikTok": "Buka di TikTok",
     "menuOpenTikTokDesc": "Lihat video aslinya di aplikasi TikTok",
     "menuMuteDesc": "Bisukan suara video yang sedang diputar",
+    "menuBgAudio": "Audio Latar Belakang",
+    "menuBgAudioDesc": "Lanjutkan audio saat aplikasi di latar belakang",
     "menuSave": "Simpan",
     "menuSaved": "Tersimpan",
     "menuDownloadVideo": "Unduh video",
