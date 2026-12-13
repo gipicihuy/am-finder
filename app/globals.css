@@ -7875,7 +7875,6 @@ body[data-feed-open] .lgt-dock {
 .feed-chips {
   display: flex;
   gap: 6px;
-  margin-left: auto;
 }
 
 .feed-chip {
@@ -7933,6 +7932,177 @@ body[data-feed-open] .lgt-dock {
 @keyframes feed-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* tombol menu (meatball) di baris meta feed */
+.feed-more {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  background: rgba(15, 15, 16, 0.62);
+  color: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.feed-more:active {
+  transform: scale(0.94);
+}
+
+.feed-more:focus-visible,
+.feed-menu-tile:focus-visible,
+.feed-menu-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* sheet menu video: 4 tile aksi + kartu daftar unduhan */
+.feed-sheet.feed-menu {
+  height: auto;
+  max-height: 85dvh;
+}
+
+.feed-menu-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+}
+
+.feed-menu-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.feed-menu-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 88px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--surface-3);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+
+.feed-menu-tile:active {
+  transform: scale(0.96);
+  filter: brightness(1.15);
+}
+
+.feed-menu-tile-icon {
+  display: grid;
+}
+
+.feed-menu-list {
+  border-radius: 22px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.feed-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 18px;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.15s ease;
+}
+
+.feed-menu-row + .feed-menu-row {
+  border-top: 1px solid var(--border);
+}
+
+.feed-menu-row:active:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.feed-menu-row:disabled {
+  cursor: progress;
+}
+
+.feed-menu-row:disabled:not([aria-busy="true"]) {
+  opacity: 0.55;
+}
+
+.feed-menu-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.feed-menu-row-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.feed-menu-row-sub {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feed-menu-row-sub.is-error {
+  color: var(--danger-text);
+  white-space: normal;
+}
+
+.feed-menu-row-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--muted);
+}
+
+.feed-menu-spinner {
+  width: 20px;
+  height: 20px;
+  border-color: rgba(255, 255, 255, 0.22);
+  border-top-color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed-more,
+  .feed-menu-tile,
+  .feed-menu-row {
+    transition: none;
   }
 }
 

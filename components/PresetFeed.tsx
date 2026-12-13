@@ -8,7 +8,8 @@ import BrandScan from "@/components/BrandScan";
 import { getSecurityToken, withSecurityToken } from "@/lib/anti-scrape-client";
 import { rememberHistoryLink, rememberHistoryResult } from "@/lib/history";
 import { presetPathOf } from "@/lib/tiktok-link";
-import { isTikTokUrlExpired } from "@/lib/video-util";
+import { extractTikTokId, isTikTokUrlExpired } from "@/lib/video-util";
+import { downloadMedia, type MediaKind } from "@/lib/media-download";
 
 export type FeedItem = {
   url: string;
@@ -139,16 +140,8 @@ const SHEET_CLOSE_MS = 260;
  * Bottom sheet link preset. Drag dan animasi tutup dikerjakan langsung lewat DOM
  * (transform), jadi feed di belakangnya tidak di-render ulang selama gerakan.
  */
-const PresetSheet = memo(function PresetSheet({
-  sheet,
-  handle,
-  onClosed,
-}: {
-  sheet: SheetState;
-  handle?: string;
-  onClosed: () => void;
-}) {
-  const ui = useUi();
+/** Gerak sheet (drag, tutup beranimasi, Escape) dikerjakan lewat DOM langsung; dipakai sheet preset dan sheet menu. */
+function useSheetMotion(onClosed: () => void) {
   const panelRef = useRef<HTMLDivElement>(null);
   const scrimRef = useRef<HTMLDivElement>(null);
   const closingRef = useRef(false);
@@ -247,6 +240,26 @@ const PresetSheet = memo(function PresetSheet({
     }
   }
 
+  return {
+    panelRef,
+    scrimRef,
+    close,
+    drag: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp },
+  };
+}
+
+const PresetSheet = memo(function PresetSheet({
+  sheet,
+  handle,
+  onClosed,
+}: {
+  sheet: SheetState;
+  handle?: string;
+  onClosed: () => void;
+}) {
+  const ui = useUi();
+  const { panelRef, scrimRef, close, drag } = useSheetMotion(onClosed);
+
   return (
     <>
       <div ref={scrimRef} className="feed-sheet-scrim" onClick={close} aria-hidden="true" />
@@ -260,10 +273,10 @@ const PresetSheet = memo(function PresetSheet({
       >
         <div
           className="feed-sheet-drag"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
+          onPointerDown={drag.onPointerDown}
+          onPointerMove={drag.onPointerMove}
+          onPointerUp={drag.onPointerUp}
+          onPointerCancel={drag.onPointerCancel}
         >
           <div className="feed-sheet-grab">
             <span className="feed-sheet-handle" aria-hidden="true" />
@@ -291,6 +304,202 @@ const PresetSheet = memo(function PresetSheet({
               <p>{sheet.message || ui.search.errGeneric}</p>
             </div>
           )}
+        </div>
+      </div>
+    </>
+  );
+});
+
+function Ico({ children, size = 24 }: { children: React.ReactNode; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {children}
+    </svg>
+  );
+}
+
+function DotsGlyph() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="12" r="1.8" />
+      <circle cx="12" cy="12" r="1.8" />
+      <circle cx="19" cy="12" r="1.8" />
+    </svg>
+  );
+}
+
+/** Link video yang bisa dibuka/dibagikan: URL penuh apa adanya, ID angka dijadikan link tonton. */
+function videoLink(url: string): string {
+  if (/^https?:\/\//i.test(url)) return url;
+  const id = extractTikTokId(url) || (/^\d{8,}$/.test(url) ? url : null);
+  return id ? `https://www.tiktok.com/@/video/${id}` : `https://${url.replace(/^\/+/, "")}`;
+}
+
+type DlState = { kind: MediaKind; status: "busy" | "ok" | "error"; message?: string };
+
+const MenuSheet = memo(function MenuSheet({
+  item,
+  result,
+  onClosed,
+  onRescan,
+  onDownload,
+}: {
+  item: FeedItem;
+  result?: FindResult;
+  onClosed: () => void;
+  onRescan: () => void;
+  onDownload: (kind: MediaKind) => Promise<{ ok: boolean; message?: string }>;
+}) {
+  const ui = useUi();
+  const { panelRef, scrimRef, close, drag } = useSheetMotion(onClosed);
+  const [copied, setCopied] = useState(false);
+  const [dl, setDl] = useState<DlState | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const link = videoLink(item.url);
+  const song = (result?.video?.music?.title || "").trim();
+
+  useEffect(
+    () => () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+    },
+    [],
+  );
+
+  async function copyText(text: string): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        ta.remove();
+        return ok;
+      } catch {
+        return false;
+      }
+    }
+  }
+
+  async function onCopy() {
+    if (await copyText(link)) {
+      setCopied(true);
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => setCopied(false), 1800);
+    }
+  }
+
+  async function onShare() {
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ url: link });
+        return;
+      } catch (err) {
+        if ((err as { name?: string } | null)?.name === "AbortError") return;
+      }
+    }
+    void onCopy();
+  }
+
+  function onOpen() {
+    const bridge = (window as unknown as { AMFinderNative?: { openContent?: (u: string, p: string, id: string) => void } }).AMFinderNative;
+    if (bridge && typeof bridge.openContent === "function") {
+      bridge.openContent(link, "tiktok", extractTikTokId(link) || "");
+      return;
+    }
+    window.open(link, "_blank", "noopener");
+  }
+
+  async function startDownload(kind: MediaKind) {
+    if (dl?.status === "busy") return;
+    setDl({ kind, status: "busy" });
+    const res = await onDownload(kind);
+    setDl(res.ok ? { kind, status: "ok" } : { kind, status: "error", message: res.message });
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => setDl(null), 3200);
+  }
+
+  const rowSub = (kind: MediaKind): { text: string; error: boolean } => {
+    if (dl?.kind === kind) {
+      if (dl.status === "busy") return { text: kind === "video" ? ui.result.downloadingVideo : ui.result.downloadingAudio, error: false };
+      if (dl.status === "ok") return { text: ui.result.downloadSuccess, error: false };
+      return { text: dl.message || ui.search.errGeneric, error: true };
+    }
+    if (kind === "audio" && song) return { text: song, error: false };
+    return { text: kind === "video" ? ui.result.downloadVideoDesc : ui.result.downloadAudioDesc, error: false };
+  };
+
+  const tiles: { key: string; label: string; icon: React.ReactNode; run: () => void }[] = [
+    {
+      key: "copy",
+      label: copied ? ui.buttons.copied : ui.search.menuCopyLink,
+      icon: copied ? <Ico><path d="m5 12.5 4.5 4.5L19 7.5" /></Ico> : <Ico><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" /></Ico>,
+      run: () => void onCopy(),
+    },
+    { key: "share", label: ui.search.menuShare, icon: <Ico><path d="M12 16V4m0 0-4 4m4-4 4 4M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6" /></Ico>, run: () => void onShare() },
+    { key: "open", label: ui.search.menuOpenTikTok, icon: <Ico><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></Ico>, run: onOpen },
+    { key: "rescan", label: ui.search.menuRescan, icon: <Ico><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></Ico>, run: onRescan },
+  ];
+
+  const rows: { kind: MediaKind; title: string; icon: React.ReactNode }[] = [
+    { kind: "video", title: ui.search.menuDownloadVideo, icon: <Ico size={22}><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></Ico> },
+    { kind: "audio", title: ui.search.menuDownloadSong, icon: <Ico size={22}><path d="M9 18V6l10-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm10-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /></Ico> },
+  ];
+
+  return (
+    <>
+      <div ref={scrimRef} className="feed-sheet-scrim" onClick={close} aria-hidden="true" />
+      <div ref={panelRef} className="feed-sheet feed-menu" role="dialog" aria-modal="true" aria-label={ui.search.menuTitle} tabIndex={-1}>
+        <div
+          className="feed-sheet-drag"
+          onPointerDown={drag.onPointerDown}
+          onPointerMove={drag.onPointerMove}
+          onPointerUp={drag.onPointerUp}
+          onPointerCancel={drag.onPointerCancel}
+        >
+          <div className="feed-sheet-grab">
+            <span className="feed-sheet-handle" aria-hidden="true" />
+          </div>
+        </div>
+        <div className="feed-menu-body">
+          <div className="feed-menu-tiles">
+            {tiles.map((t) => (
+              <button key={t.key} type="button" className="feed-menu-tile" onClick={t.run}>
+                <span className="feed-menu-tile-icon">{t.icon}</span>
+                <span>{t.label}</span>
+              </button>
+            ))}
+          </div>
+          <div className="feed-menu-list">
+            {rows.map((r) => {
+              const sub = rowSub(r.kind);
+              const busy = dl?.kind === r.kind && dl.status === "busy";
+              return (
+                <button
+                  key={r.kind}
+                  type="button"
+                  className="feed-menu-row"
+                  onClick={() => void startDownload(r.kind)}
+                  disabled={dl?.status === "busy"}
+                  aria-busy={busy || undefined}
+                >
+                  <span className="feed-menu-row-text">
+                    <span className="feed-menu-row-title">{r.title}</span>
+                    <span className={sub.error ? "feed-menu-row-sub is-error" : "feed-menu-row-sub"} role={sub.error ? "alert" : undefined}>
+                      {sub.text}
+                    </span>
+                  </span>
+                  <span className="feed-menu-row-icon">{busy ? <span className="feed-spinner feed-menu-spinner" aria-hidden="true" /> : r.icon}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     </>
@@ -331,6 +540,7 @@ export function PresetFeed({
   const lookupsRef = useRef<Record<string, Lookup>>({});
   const sourcesRef = useRef<Record<string, EventSource>>({});
   const [sheet, setSheet] = useState<SheetState | null>(null);
+  const [menuUrl, setMenuUrl] = useState<string | null>(null);
   const closedRef = useRef(false);
 
   const total = items.length;
@@ -579,12 +789,12 @@ export function PresetFeed({
   }, []);
 
   // ----- Ambil preset: alur /api/find yang sama dengan openVideo -----
-  async function getPreset(item: FeedItem) {
+  async function getPreset(item: FeedItem, silent = false) {
     const url = item.url;
     const known = lookupsRef.current[url];
     if (known?.state === "running") return;
     if (known?.state === "done") {
-      showResult(url, known.result);
+      if (!silent) showResult(url, known.result);
       return;
     }
     const setLookup = (l: Lookup) => {
@@ -602,7 +812,7 @@ export function PresetFeed({
       if (lookupsRef.current[url]?.state !== "running") return;
       const message = ui.search.errSecurityShort;
       setLookup({ state: "error", message });
-      setSheet({ kind: "error", url, message });
+      if (!silent) setSheet({ kind: "error", url, message });
       return;
     }
 
@@ -614,7 +824,7 @@ export function PresetFeed({
       source.close();
       delete sourcesRef.current[url];
       setLookup({ state: "error", message });
-      setSheet({ kind: "error", url, message });
+      if (!silent) setSheet({ kind: "error", url, message });
     };
 
     source.addEventListener("result", (event) => {
@@ -624,7 +834,7 @@ export function PresetFeed({
         delete sourcesRef.current[url];
         rememberHistoryResult(url, res, detailPath);
         setLookup({ state: "done", result: res });
-        showResult(url, res);
+        if (!silent) showResult(url, res);
       } catch {
         fail(ui.search.errUnreadable);
       }
@@ -646,6 +856,46 @@ export function PresetFeed({
     });
   }
 
+  /** Hasil pencarian untuk unduhan: pakai yang sudah ada, atau jalankan pencarian tanpa membuka sheet. */
+  async function ensureResult(item: FeedItem): Promise<FindResult | null> {
+    const url = item.url;
+    const known = lookupsRef.current[url];
+    if (known?.state === "done") return known.result;
+    if (!known || known.state === "error") void getPreset(item, true);
+    const deadline = Date.now() + 90_000;
+    while (Date.now() < deadline && !closedRef.current) {
+      await new Promise((r) => setTimeout(r, 250));
+      const cur = lookupsRef.current[url];
+      if (cur?.state === "done") return cur.result;
+      if (!cur || cur.state === "error") return null;
+    }
+    return null;
+  }
+
+  async function menuDownload(item: FeedItem, kind: MediaKind): Promise<{ ok: boolean; message?: string }> {
+    const res = await ensureResult(item);
+    const id = res?.videoId ? String(res.videoId) : "";
+    if (!res || !id) return { ok: false, message: ui.search.errGeneric };
+    const v = res.video;
+    const title =
+      kind === "audio"
+        ? v?.music?.title || v?.title || item.snippet || ""
+        : v?.description || v?.title || item.snippet || "";
+    return downloadMedia(kind, id, title, ui);
+  }
+
+  function rescan(item: FeedItem) {
+    const url = item.url;
+    sourcesRef.current[url]?.close();
+    delete sourcesRef.current[url];
+    const next = { ...lookupsRef.current };
+    delete next[url];
+    lookupsRef.current = next;
+    setLookups(next);
+    setMenuUrl(null);
+    void getPreset(item);
+  }
+
   function showResult(url: string, result: FindResult) {
     if ((result.presetLinks?.length ?? 0) > 0) {
       setSheet({ kind: "list", url, result });
@@ -657,16 +907,17 @@ export function PresetFeed({
   // Escape menutup feed (saat sheet terbuka, Escape ditangani sheet sendiri)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !sheet) requestClose();
+      if (e.key === "Escape" && !sheet && !menuUrl) requestClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheet]);
+  }, [sheet, menuUrl]);
 
   const activeItem = items[active];
   const activeLookup = activeItem ? lookups[activeItem.url] : undefined;
   const sheetItem = sheet ? items.find((i) => i.url === sheet.url) : undefined;
+  const menuItem = menuUrl ? items.find((i) => i.url === menuUrl) : undefined;
 
   return (
     <div className="feed-root" data-theme="dark" role="region" aria-label={ui.search.resultsLabel}>
@@ -746,6 +997,9 @@ export function PresetFeed({
                     {count > 0 ? <span className="feed-chip">{count}</span> : null}
                     {hasXml ? <span className="feed-chip">XML</span> : null}
                   </span>
+                  <button type="button" className="feed-more" aria-label={ui.search.menuMore} aria-haspopup="dialog" onClick={() => setMenuUrl(item.url)}>
+                    <DotsGlyph />
+                  </button>
                 </div>
                 <p className="feed-caption">{item.snippet || ui.search.noCaption}</p>
                 <button
@@ -778,6 +1032,17 @@ export function PresetFeed({
         <div className="feed-scan-pill">
           <BrandScan compact title={ui.scan.presets} startTime={activeLookup.startedAt} />
         </div>
+      ) : null}
+
+      {menuItem ? (
+        <MenuSheet
+          key={menuItem.url}
+          item={menuItem}
+          result={lookups[menuItem.url]?.state === "done" ? (lookups[menuItem.url] as { state: "done"; result: FindResult }).result : undefined}
+          onClosed={() => setMenuUrl(null)}
+          onRescan={() => rescan(menuItem)}
+          onDownload={(kind) => menuDownload(menuItem, kind)}
+        />
       ) : null}
 
       {sheet ? <PresetSheet sheet={sheet} handle={sheetItem?.handle} onClosed={() => setSheet(null)} /> : null}
