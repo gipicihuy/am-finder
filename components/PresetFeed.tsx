@@ -324,8 +324,8 @@ const BOOKMARK_INNER = "M108.629 7.75387L10.4976 8.46337C10.3676 9.60868 10.2481
 
 function BookmarkIcon({ filled }: { filled?: boolean }) {
   return (
-    <svg width="24" height="24" viewBox="-18.5 0 155 155" fill="none" aria-hidden="true">
-      <path d={BOOKMARK_OUTER + BOOKMARK_INNER} fill="currentColor" stroke="currentColor" strokeWidth="5" strokeLinejoin="round" />
+    <svg width="24" height="24" viewBox="-48 -29 213 213" fill="none" aria-hidden="true">
+      <path d={BOOKMARK_OUTER + BOOKMARK_INNER} fill="currentColor" stroke="currentColor" strokeWidth="6" strokeLinejoin="round" />
       {filled ? <path d={BOOKMARK_INNER} fill="currentColor" /> : null}
     </svg>
   );
