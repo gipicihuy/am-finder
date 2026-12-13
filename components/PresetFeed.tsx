@@ -5,6 +5,7 @@ import type { FindResult } from "@/lib/types";
 import { PresetList } from "@/components/ResultView";
 import { useUi } from "@/components/LocaleProvider";
 import BrandScan from "@/components/BrandScan";
+import { FeedSeekbar } from "@/components/FeedSeekbar";
 import { getSecurityToken, withSecurityToken } from "@/lib/anti-scrape-client";
 import { rememberHistoryLink, rememberHistoryResult } from "@/lib/history";
 import { presetPathOf } from "@/lib/tiktok-link";
@@ -566,6 +567,7 @@ export function PresetFeed({
   const [userPaused, setUserPaused] = useState(false);
   const [soundOff, setSoundOff] = useState(false);
   const soundOffRef = useRef(false);
+  const scrubbingRef = useRef(false);
   // TODO backend: simpan ke akun/server. Sementara hanya state di memori selama feed terbuka.
   const [savedUrls, setSavedUrls] = useState<Record<string, boolean>>({});
   const [ratios, setRatios] = useState<Record<string, number>>({});
@@ -648,7 +650,7 @@ export function PresetFeed({
   function applyPlayback() {
     Object.entries(elsRef.current).forEach(([key, el]) => {
       if (soundOffRef.current && !el.muted) el.muted = true;
-      const should = Number(key) === activeRef.current && !pausedRef.current;
+      const should = Number(key) === activeRef.current && !pausedRef.current && !scrubbingRef.current;
       if (should) {
         if (el.paused) {
           const pr = el.play();
@@ -681,7 +683,7 @@ export function PresetFeed({
 
   function guardPlay(target: EventTarget) {
     if (!(target instanceof HTMLVideoElement)) return;
-    if (target !== elsRef.current[activeRef.current] || pausedRef.current) target.pause();
+    if (target !== elsRef.current[activeRef.current] || pausedRef.current || scrubbingRef.current) target.pause();
   }
   const registerEl = useCallback((index: number, el: HTMLVideoElement | null) => {
     if (el) {
@@ -834,6 +836,14 @@ export function PresetFeed({
     Object.values(elsRef.current).forEach((el) => {
       el.muted = next;
     });
+  }, []);
+
+  // ----- seekbar: video aktif + serah-terima play/pause saat scrubbing -----
+  const getActiveVideo = useCallback(() => elsRef.current[activeRef.current] ?? null, []);
+  const onScrubChange = useCallback((scrubbing: boolean) => {
+    scrubbingRef.current = scrubbing;
+    // saat dilepas, putar lagi hanya jika user tidak sedang menjeda manual
+    if (!scrubbing) applyPlaybackRef.current();
   }, []);
 
   // ----- ketuk video: putar / jeda -----
@@ -1074,6 +1084,8 @@ export function PresetFeed({
           <span ref={markerRef} className="feed-rail-marker" />
         </div>
       ) : null}
+
+      <FeedSeekbar getVideo={getActiveVideo} onScrubChange={onScrubChange} label={ui.result.seek} />
 
       {activeLookup?.state === "running" ? (
         <div className="feed-scan-pill">

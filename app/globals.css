@@ -8373,3 +8373,146 @@ body[data-feed-open] {
 .feed-scroller {
   touch-action: pan-y;
 }
+
+/* seekbar feed gaya TikTok: tipis saat idle, menebal + thumb pill + timestamp besar saat disentuh */
+.feed-seek {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: env(safe-area-inset-bottom, 0px);
+  z-index: 3;
+  height: 30px;
+  opacity: 0;
+  pointer-events: none;
+  cursor: pointer;
+  outline: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.2s ease;
+}
+
+.feed-seek.is-ready {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.feed-seek:focus-visible .feed-seek-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.feed-seek-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 6px;
+  height: 12px;
+  pointer-events: none;
+}
+
+.feed-seek-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(72, 72, 74, 0.7);
+  transform: translateY(-50%);
+  transition:
+    height 0.22s cubic-bezier(0.22, 0.9, 0.3, 1),
+    background-color 0.2s ease;
+}
+
+.feed-seek-fill {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  transform: scaleX(0);
+  transform-origin: left center;
+  will-change: transform;
+}
+
+.feed-seek-thumb {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 6px;
+  height: 26px;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.feed-seek-thumb span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transform: scale(0.4, 0.3);
+  transition:
+    transform 0.24s cubic-bezier(0.22, 0.9, 0.3, 1),
+    opacity 0.16s ease;
+}
+
+.feed-seek.is-active .feed-seek-track {
+  height: 7px;
+  background: rgba(72, 72, 74, 0.85);
+}
+
+.feed-seek.is-active .feed-seek-thumb span {
+  opacity: 1;
+  transform: scale(1);
+}
+
+@media (hover: hover) {
+  .feed-seek:hover:not(.is-active) .feed-seek-track {
+    height: 4px;
+  }
+}
+
+.feed-seek-time {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(env(safe-area-inset-top, 0px) + 14%);
+  z-index: 3;
+  text-align: center;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  transform: translateY(-4px) scale(0.97);
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+.feed-seek-time.is-on {
+  opacity: 1;
+  transform: none;
+}
+
+.feed-seek-dur {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed-seek,
+  .feed-seek-track,
+  .feed-seek-thumb span,
+  .feed-seek-time {
+    transition: none;
+  }
+}
