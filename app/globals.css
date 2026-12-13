@@ -8405,12 +8405,20 @@ body[data-feed-open] {
 }
 
 .feed-seek-line {
+  opacity: 0;
+  transition: none;
   position: absolute;
   left: 0;
   right: 0;
   bottom: 6px;
   height: 12px;
   pointer-events: none;
+}
+
+.feed-seek.is-shown .feed-seek-line,
+.feed-seek.is-active .feed-seek-line {
+  opacity: 1;
+  transition: opacity 0.3s ease;
 }
 
 .feed-seek-track {

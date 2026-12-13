@@ -59,6 +59,13 @@ export const FeedSeekbar = memo(function FeedSeekbar({ getVideo, onScrubChange, 
     let shownVideo: HTMLVideoElement | null = null;
     let ready = false;
     let lastT = 0;
+    let visible = false;
+    let playedFor = 0;
+    const setVisible = (v: boolean) => {
+      if (v === visible) return;
+      visible = v;
+      zone!.classList.toggle("is-shown", v);
+    };
     let raf = 0;
     let wFill = -1;
     let wX = -1;
@@ -107,13 +114,27 @@ export const FeedSeekbar = memo(function FeedSeekbar({ getVideo, onScrubChange, 
       }
       if (!video || !isReady) {
         shownVideo = null;
+        playedFor = 0;
+        setVisible(false);
         return;
+      }
+      if (video !== shownVideo && !drag) {
+        // video baru (scroll): bar disembunyikan dan langsung diset tanpa gerak
+        setVisible(false);
+        playedFor = 0;
+        hold = null;
+        shown = clamp01(video.currentTime / dur);
+        shownVideo = video;
+        wFill = -1;
+        wX = -1;
       }
 
       if (drag) {
-        // ikuti jari persis, tanpa interpolasi
-        shown = drag.ratio;
-        const t = drag.ratio * dur;
+        // bar menyusul jari dengan redaman (tidak menempel persis, seperti TikTok)
+        shown += (drag.ratio - shown) * (1 - Math.exp(-dt / 90));
+        if (Math.abs(drag.ratio - shown) < 0.0005) shown = drag.ratio;
+        setVisible(true);
+        const t = shown * dur;
         if (Math.abs(t - drag.applied) > 0.01 && (!video.seeking || now - drag.lastSeekAt > 140)) {
           seekTo(video, t, false);
           drag.applied = t;
@@ -128,7 +149,7 @@ export const FeedSeekbar = memo(function FeedSeekbar({ getVideo, onScrubChange, 
         }
         if (hold) {
           shown = hold.ratio;
-        } else if (video !== shownVideo || actual < shown - 0.003 || Math.abs(actual - shown) > 0.5) {
+        } else if (actual < shown - 0.003 || Math.abs(actual - shown) > 0.5) {
           // video lain, loop ulang, atau lompat jauh: langsung ke posisi sebenarnya
           shown = actual;
         } else {
@@ -136,6 +157,9 @@ export const FeedSeekbar = memo(function FeedSeekbar({ getVideo, onScrubChange, 
           shown += (actual - shown) * (1 - Math.exp(-dt / 70));
         }
         shownVideo = video;
+        // bar baru muncul setelah video berjalan sebentar
+        if (!video.paused && !video.seeking) playedFor += dt;
+        if (playedFor > 1200) setVisible(true);
         paintTime(hold ? hold.ratio * dur : video.currentTime, dur);
       }
 
@@ -164,6 +188,7 @@ export const FeedSeekbar = memo(function FeedSeekbar({ getVideo, onScrubChange, 
       const rect = zone!.getBoundingClientRect();
       const d: Drag = { id: e.pointerId, video, left: rect.left, width: Math.max(1, rect.width), ratio: 0, applied: -1, lastSeekAt: 0 };
       d.ratio = ratioAt(e.clientX, d);
+      shown = clamp01(video.currentTime / video.duration);
       drag = d;
       hold = null;
       try {
@@ -177,7 +202,7 @@ export const FeedSeekbar = memo(function FeedSeekbar({ getVideo, onScrubChange, 
       video.pause();
       // tampilkan angka yang benar sejak frame pertama sentuhan
       wCur = -1;
-      paintTime(d.ratio * video.duration, video.duration);
+      paintTime(shown * video.duration, video.duration);
     }
 
     function onMove(e: PointerEvent) {
@@ -198,8 +223,8 @@ export const FeedSeekbar = memo(function FeedSeekbar({ getVideo, onScrubChange, 
       zone!.classList.remove("is-active");
       timeEl!.classList.remove("is-on");
       // posisi terakhir diterapkan persis (bukan perkiraan keyframe)
-      seekTo(d.video, d.ratio * d.video.duration, true);
-      hold = { ratio: d.ratio, since: performance.now() };
+      seekTo(d.video, shown * d.video.duration, true);
+      hold = { ratio: shown, since: performance.now() };
       propsRef.current.onScrubChange(false);
     }
 
