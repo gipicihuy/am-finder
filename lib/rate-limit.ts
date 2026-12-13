@@ -58,6 +58,9 @@ const SCOPES = {
   api: { burst: 5, burstMs: 10_000, sustained: 60, sustainedMs: 60_000, penaltyAt: 120, penaltyMs: 60_000 },
   // Endpoint admin (buat/ubah/cabut key). Ketat karena menyentuh kredensial.
   admin: { burst: 10, burstMs: 10_000, sustained: 60, sustainedMs: 60_000, penaltyAt: 120, penaltyMs: 60_000 },
+  // Feed Jelajah: ringan (baca indeks di memori), tapi tetap dibatasi seperti
+  // endpoint publik lain. Dipanggil tiap user scroll beberapa halaman.
+  jelajah: { burst: 8, burstMs: 10_000, sustained: 40, sustainedMs: 60_000, penaltyAt: 80, penaltyMs: 60_000 },
 } as const satisfies Record<string, ScopeConfig>;
 
 export type Scope = keyof typeof SCOPES;
