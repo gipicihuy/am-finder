@@ -1,5 +1,6 @@
 "use client";
 
+import { startBgDebug } from "@/lib/bgAudioDebug";
 import { handoffBackToVideo, handoffToAudio, isBgAudioOn, isNativeAppEnv, prepareAudio, setBgAudio, stopAudioHandoff, syncBgAudioToNative } from "@/lib/bgAudio";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FindResult } from "@/lib/types";
@@ -785,6 +786,7 @@ export function PresetFeed({
   // ----- tab tersembunyi: jeda; balik lagi: lanjut (kecuali user menjeda) -----
   useEffect(() => {
     syncBgAudioToNative();
+    startBgDebug();
     const stopHandoff = stopAudioHandoff;
     const onVis = () => {
       if (document.hidden) {
