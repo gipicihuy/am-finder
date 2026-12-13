@@ -256,7 +256,6 @@
     "getPreset": "获取预设",
     "playVideo": "播放视频",
     "pauseVideo": "暂停视频",
-    "fullscreen": "全屏",
     "back": "返回",
     "titleLabel": "标题：",
     "errNoVideos": "未找到视频，请尝试其他关键词。",

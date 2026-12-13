@@ -84,12 +84,14 @@ function Avatar({ src, handle }: { src?: string; handle: string }) {
 function FeedVideo({
   item,
   index,
+  preload,
   register,
   onMeta,
   onFail,
 }: {
   item: FeedItem;
   index: number;
+  preload: "auto" | "metadata";
   register: (index: number, el: HTMLVideoElement | null) => void;
   onMeta: (url: string, w: number, h: number) => void;
   onFail: () => void;
@@ -123,7 +125,7 @@ function FeedVideo({
       disableRemotePlayback
       controls={false}
       loop
-      preload="auto"
+      preload={preload}
       onLoadedMetadata={(e) => onMeta(item.url, e.currentTarget.videoWidth, e.currentTarget.videoHeight)}
       onError={onFail}
     />
@@ -149,7 +151,6 @@ export function PresetFeed({
   const [active, setActive] = useState(startIndex);
   const [userPaused, setUserPaused] = useState(false);
   const [ratios, setRatios] = useState<Record<string, number>>({});
-  const [covers, setCovers] = useState<Record<string, boolean>>({});
   const elsRef = useRef<Record<number, HTMLVideoElement>>({});
   const adoptHostRef = useRef<HTMLDivElement | null>(null);
   const adoptedRef = useRef<{
@@ -259,14 +260,18 @@ export function PresetFeed({
   }, []);
   const applyPlaybackRef = useRef(applyPlayback);
   applyPlaybackRef.current = applyPlayback;
-  pausedRef.current = userPaused || (Boolean(sheet) && !sheetClosing);
+  pausedRef.current = userPaused;
   useEffect(() => {
     applyPlayback();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, userPaused, sheet, sheetClosing]);
+  }, [active, userPaused]);
 
   const onMeta = useCallback((url: string, w: number, h: number) => {
     if (w > 0 && h > 0) setRatios((r) => (r[url] === w / h ? r : { ...r, [url]: w / h }));
+  }, []);
+  /** Perkiraan awal dari gambar sampul, supaya tata letak tidak lompat saat metadata video datang. */
+  const onPosterLoad = useCallback((url: string, w: number, h: number) => {
+    if (w > 0 && h > 0) setRatios((r) => (r[url] !== undefined ? r : { ...r, [url]: w / h }));
   }, []);
 
   // ----- mulai dari video yang diketuk -----
@@ -514,7 +519,7 @@ export function PresetFeed({
         aria-hidden={sheet ? true : undefined}
       >
         {items.map((item, idx) => {
-          const near = idx === active || idx === active + 1;
+          const near = Math.abs(idx - active) <= 1;
           const handle = item.handle || ui.search.videoFallback;
           const known = lookups[item.url];
           const count =
@@ -528,7 +533,7 @@ export function PresetFeed({
           const poster = item.thumb || item.thumbFallback;
           const busy = known?.state === "running";
           const ratio = ratios[item.url];
-          const contain = ratio !== undefined && ratio >= COVER_MAX_RATIO && !covers[item.url];
+          const contain = ratio !== undefined && ratio >= COVER_MAX_RATIO;
 
           return (
             <section key={item.url} className="feed-page" data-index={idx}>
@@ -541,7 +546,13 @@ export function PresetFeed({
               >
                 {poster ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img className="feed-bgblur" src={poster} alt="" referrerPolicy="no-referrer" />
+                  <img
+                    className="feed-bgblur"
+                    src={poster}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    onLoad={(e) => onPosterLoad(item.url, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
+                  />
                 ) : null}
                 <div className="feed-stage" ref={idx === startIndex && adopt ? adoptHostRef : undefined}>
                   {poster && !(near && playable) && !(idx === startIndex && adopt) ? (
@@ -552,24 +563,13 @@ export function PresetFeed({
                     <FeedVideo
                       item={item}
                       index={idx}
+                      preload={idx >= active && idx <= active + 1 ? "auto" : "metadata"}
                       register={registerEl}
                       onMeta={onMeta}
                       onFail={() => setFailed((f) => ({ ...f, [item.url]: true }))}
                     />
                   ) : null}
                 </div>
-                {contain ? (
-                  <button
-                    type="button"
-                    className="feed-fullscreen"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setCovers((c) => ({ ...c, [item.url]: true }));
-                    }}
-                  >
-                    {ui.search.fullscreen}
-                  </button>
-                ) : null}
                 {idx === active && userPaused ? (
                   <span className="feed-play-indicator" aria-hidden="true">
                     <PlayGlyph />
