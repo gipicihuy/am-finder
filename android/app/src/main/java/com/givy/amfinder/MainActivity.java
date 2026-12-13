@@ -1437,7 +1437,11 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        if (!keepAudioInBackground) web.onPause();
+        if (keepAudioInBackground) {
+            startBgAudioService();
+        } else {
+            web.onPause();
+        }
         if (!splashHidden && videoReady) video.pause();
         super.onPause();
     }
@@ -1445,8 +1449,26 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        stopBgAudioService();
         web.onResume();
         if (!splashHidden && videoReady) video.start();
+    }
+
+    private void startBgAudioService() {
+        try {
+            Intent svc = new Intent(this, AudioKeepAliveService.class);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(svc);
+            else startService(svc);
+        } catch (Exception ignored) {
+            // Gagal menjalankan service (mis. dibatasi sistem): audio tetap dicoba lanjut tanpa service.
+        }
+    }
+
+    private void stopBgAudioService() {
+        try {
+            stopService(new Intent(this, AudioKeepAliveService.class));
+        } catch (Exception ignored) {
+        }
     }
 
     @Override
