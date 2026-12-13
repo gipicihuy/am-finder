@@ -197,6 +197,14 @@ export const FeedSeekbar = memo(function FeedSeekbar({ getVideo, onScrubChange, 
       } catch {
         /* pointer sudah dilepas */
       }
+      // timestamp di tengah, tepat di atas baris username kreator
+      const host = timeEl!.offsetParent as HTMLElement | null;
+      const meta = video.closest(".feed-page")?.querySelector<HTMLElement>(".feed-meta") ?? null;
+      if (host && meta) {
+        const hr = host.getBoundingClientRect();
+        const mr = meta.getBoundingClientRect();
+        timeEl!.style.top = `${Math.max(0, mr.top - hr.top - timeEl!.offsetHeight - 14)}px`;
+      }
       zone!.classList.add("is-active");
       timeEl!.classList.add("is-on");
       propsRef.current.onScrubChange(true);
