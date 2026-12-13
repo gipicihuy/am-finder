@@ -7361,6 +7361,20 @@ body:has(.demo-nav-page) .footer-inner {
 }
 
 /* ----- Tab Jelajah (/demo-nav) ----- */
+.jelajah-grid {
+  padding: 4px 0 132px;
+}
+
+.jelajah-title {
+  margin: 0 0 12px;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.jelajah-sentinel {
+  height: 1px;
+}
+
 .jelajah-state {
   min-height: 62vh;
   display: flex;

@@ -153,7 +153,7 @@ export function DemoBottomNavView() {
   return (
     <div className="demo-nav-page">
       {active === "jelajah" ? (
-        <JelajahView onExit={() => setActive("url")} />
+        <JelajahView />
       ) : active === "history" ? (
         <PustakaView />
       ) : (
