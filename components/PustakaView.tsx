@@ -32,7 +32,7 @@ function inView(entry: HistoryEntry, view: View): boolean {
     case "missing":
       return entry.found === false;
     case "saved":
-      return entry.found === null;
+      return entry.saved === true;
     case "tiktok":
       return sourceOf(entry) === "tiktok";
     case "youtube":

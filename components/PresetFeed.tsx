@@ -9,7 +9,7 @@ import { useUi } from "@/components/LocaleProvider";
 import BrandScan from "@/components/BrandScan";
 import { FeedSeekbar } from "@/components/FeedSeekbar";
 import { getSecurityToken, withSecurityToken } from "@/lib/anti-scrape-client";
-import { rememberHistoryLink, rememberHistoryResult } from "@/lib/history";
+import { readHistoryEntries, rememberHistoryLink, rememberHistoryResult, setHistorySaved } from "@/lib/history";
 import { presetPathOf } from "@/lib/tiktok-link";
 import { extractTikTokId, isTikTokUrlExpired } from "@/lib/video-util";
 import { downloadMedia, type MediaKind } from "@/lib/media-download";
@@ -640,8 +640,11 @@ export function PresetFeed({
   const [soundOff, setSoundOff] = useState(false);
   const soundOffRef = useRef(false);
   const scrubbingRef = useRef(false);
-  // TODO backend: simpan ke akun/server. Sementara hanya state di memori selama feed terbuka.
-  const [savedUrls, setSavedUrls] = useState<Record<string, boolean>>({});
+  const [savedUrls, setSavedUrls] = useState<Record<string, boolean>>(() => {
+    const out: Record<string, boolean> = {};
+    for (const entry of readHistoryEntries()) if (entry.saved) out[entry.url] = true;
+    return out;
+  });
   const [ratios, setRatios] = useState<Record<string, number>>({});
   const elsRef = useRef<Record<number, HTMLVideoElement>>({});
   const adoptHostRef = useRef<HTMLDivElement | null>(null);
@@ -944,9 +947,26 @@ export function PresetFeed({
     if (total > 0 && active >= total - 3) onNeedMore();
   }, [active, total, loadingMore, onNeedMore]);
 
-  const toggleSave = useCallback((url: string) => {
-    setSavedUrls((prev) => ({ ...prev, [url]: !prev[url] }));
-  }, []);
+  const savedRef = useRef(savedUrls);
+  savedRef.current = savedUrls;
+  const toggleSave = useCallback(
+    (url: string) => {
+      const target = items.find((i) => i.url === url);
+      const next = !savedRef.current[url];
+      setHistorySaved(
+        {
+          url,
+          title: target?.snippet,
+          author: target?.handle,
+          thumb: target?.thumb,
+          presetCount: target?.presetCount,
+        },
+        next,
+      );
+      setSavedUrls((prev) => ({ ...prev, [url]: next }));
+    },
+    [items],
+  );
 
   // ----- Matikan / nyalakan suara dari menu meatball, berlaku untuk semua video di feed -----
   const toggleSound = useCallback(() => {

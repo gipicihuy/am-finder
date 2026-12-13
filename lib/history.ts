@@ -17,7 +17,19 @@ export type HistoryEntry = {
   detailPath?: string;
   videoId?: string;
   source?: "tiktok" | "youtube";
+  saved?: boolean;
 };
+
+function capHistory(entries: HistoryEntry[]): HistoryEntry[] {
+  const savedCount = entries.filter((entry) => entry.saved).length;
+  let room = Math.max(0, HISTORY_LIMIT - savedCount);
+  return entries.filter((entry) => {
+    if (entry.saved) return true;
+    if (room <= 0) return false;
+    room -= 1;
+    return true;
+  });
+}
 
 function legacyEntry(url: string, index = 0): HistoryEntry {
   const ytId = youtubeId(url);
@@ -55,7 +67,8 @@ export function readHistoryEntries(): HistoryEntry[] {
     const raw = localStorage.getItem(HISTORY_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : null;
     if (!Array.isArray(parsed)) return [];
-    return parsed
+    return capHistory(
+      parsed
       .flatMap((item, index) => {
         if (typeof item === "string" && item.trim()) return [legacyEntry(item, index)];
         if (isEntry(item)) {
@@ -79,8 +92,8 @@ export function readHistoryEntries(): HistoryEntry[] {
         }
         return [];
       })
-      .sort((a, b) => b.at - a.at)
-      .slice(0, HISTORY_LIMIT);
+      .sort((a, b) => b.at - a.at),
+    );
   } catch {
     return [];
   }
@@ -89,7 +102,7 @@ export function readHistoryEntries(): HistoryEntry[] {
 function writeHistoryEntries(entries: HistoryEntry[]) {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(entries.slice(0, HISTORY_LIMIT)));
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(capHistory(entries)));
     window.dispatchEvent(new Event(HISTORY_UPDATED_EVENT));
   } catch {
     /* riwayat lokal bukan kebutuhan utama */
@@ -114,7 +127,7 @@ export function rememberHistoryLink(link: string): HistoryEntry[] {
     videoId: existing?.videoId ?? (ytId || ttId || undefined),
     thumb: existing?.thumb ?? fallbackThumb,
   };
-  const next = [entry, ...previous.filter((item) => item.url !== url)].slice(0, HISTORY_LIMIT);
+  const next = [entry, ...previous.filter((item) => item.url !== url)];
   writeHistoryEntries(next);
   return next;
 }
@@ -174,7 +187,7 @@ export function rememberHistoryResult(
     videoId: result.videoId || existing?.videoId || ytId || undefined,
     source,
   };
-  const next = [entry, ...previous.filter((item) => item.url !== url)].slice(0, HISTORY_LIMIT);
+  const next = [entry, ...previous.filter((item) => item.url !== url)];
   writeHistoryEntries(next);
   return next;
 }
@@ -187,4 +200,45 @@ export function clearHistoryEntries() {
   } catch {
     /* riwayat lokal bukan kebutuhan utama */
   }
+}
+
+export function isHistorySaved(url: string): boolean {
+  return readHistoryEntries().some((entry) => entry.url === url && entry.saved === true);
+}
+
+export function setHistorySaved(
+  item: { url: string; title?: string; author?: string; thumb?: string; presetCount?: number },
+  saved: boolean,
+): HistoryEntry[] {
+  const url = item.url.trim();
+  if (!url) return readHistoryEntries();
+  const previous = readHistoryEntries();
+  const existing = previous.find((entry) => entry.url === url);
+  if (!existing && !saved) return previous;
+  const ytId = youtubeId(url);
+  const ttId = tiktokId(url);
+  const source = ytId ? "youtube" : ttId ? "tiktok" : undefined;
+  const entry: HistoryEntry = existing
+    ? {
+        ...existing,
+        saved,
+        title: existing.title && existing.title !== existing.url ? existing.title : cleanTitle(item.title) || existing.title,
+        author: existing.author || item.author,
+        thumb: existing.thumb || item.thumb,
+      }
+    : {
+        url,
+        at: Date.now(),
+        found: null,
+        presetCount: item.presetCount ?? 0,
+        title: cleanTitle(item.title) || (item.author ? `@${item.author.replace(/^@/, "")}` : url),
+        author: item.author,
+        thumb: item.thumb || (ytId ? `https://i.ytimg.com/vi/${ytId}/mqdefault.jpg` : undefined),
+        videoId: ytId || ttId || undefined,
+        source,
+        saved: true,
+      };
+  const next = existing ? previous.map((e) => (e.url === url ? entry : e)) : [entry, ...previous];
+  writeHistoryEntries(next);
+  return next;
 }
