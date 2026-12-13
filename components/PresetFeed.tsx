@@ -398,8 +398,9 @@ export function PresetFeed({
         if (el.paused) {
           const pr = el.play();
           if (pr) {
-            pr.catch(() => {
-              // autoplay bersuara ditolak: bisukan dulu, ketuk video untuk membunyikan
+            pr.catch((err: unknown) => {
+              if ((err as { name?: string } | null)?.name !== "NotAllowedError") return;
+              if (elsRef.current[activeRef.current] !== el) return;
               el.muted = true;
               el.play().catch(() => undefined);
             });
@@ -417,9 +418,21 @@ export function PresetFeed({
         }
       }
     });
+    const activeEl = elsRef.current[activeRef.current];
+    scrollerRef.current?.querySelectorAll("video").forEach((v) => {
+      if (v !== activeEl && !v.paused) v.pause();
+    });
+  }
+
+  function guardPlay(target: EventTarget) {
+    if (!(target instanceof HTMLVideoElement)) return;
+    if (target !== elsRef.current[activeRef.current] || pausedRef.current) target.pause();
   }
   const registerEl = useCallback((index: number, el: HTMLVideoElement | null) => {
     if (el) {
+      Object.keys(elsRef.current).forEach((key) => {
+        if (Number(key) !== index && elsRef.current[Number(key)] === el) delete elsRef.current[Number(key)];
+      });
       elsRef.current[index] = el;
       applyPlaybackRef.current();
     } else if (elsRef.current[index] && elsRef.current[index] !== adoptedRef.current?.el) {
@@ -662,6 +675,7 @@ export function PresetFeed({
         className="feed-scroller"
         tabIndex={0}
         onScroll={onScroll}
+        onPlayCapture={(e) => guardPlay(e.target)}
         aria-hidden={sheet ? true : undefined}
       >
         {items.map((item, idx) => {
