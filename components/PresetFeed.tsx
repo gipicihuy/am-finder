@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FindResult } from "@/lib/types";
 import { PresetList } from "@/components/ResultView";
 import { useUi } from "@/components/LocaleProvider";
@@ -132,6 +132,170 @@ function FeedVideo({
   );
 }
 
+const SHEET_CLOSE_MS = 260;
+
+/**
+ * Bottom sheet link preset. Drag dan animasi tutup dikerjakan langsung lewat DOM
+ * (transform), jadi feed di belakangnya tidak di-render ulang selama gerakan.
+ */
+const PresetSheet = memo(function PresetSheet({
+  sheet,
+  handle,
+  onClosed,
+}: {
+  sheet: SheetState;
+  handle?: string;
+  onClosed: () => void;
+}) {
+  const ui = useUi();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  const closingRef = useRef(false);
+  const dragRef = useRef<{ startY: number; lastY: number; lastT: number; vy: number; dy: number } | null>(null);
+  const frameRef = useRef(0);
+  const timerRef = useRef<number | null>(null);
+
+  const close = useCallback(() => {
+    const panel = panelRef.current;
+    const scrim = scrimRef.current;
+    if (closingRef.current || !panel) return;
+    closingRef.current = true;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) {
+      onClosed();
+      return;
+    }
+    panel.style.transition = `transform ${SHEET_CLOSE_MS}ms cubic-bezier(0.32, 0.72, 0, 1)`;
+    panel.style.transform = "translate3d(0, 100%, 0)";
+    if (scrim) {
+      scrim.style.transition = `opacity ${SHEET_CLOSE_MS}ms ease`;
+      scrim.style.opacity = "0";
+    }
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      onClosed();
+    };
+    panel.addEventListener("transitionend", finish, { once: true });
+    timerRef.current = window.setTimeout(finish, SHEET_CLOSE_MS + 80);
+  }, [onClosed]);
+
+  useEffect(() => {
+    panelRef.current?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+      if (frameRef.current) cancelAnimationFrame(frameRef.current);
+    };
+  }, [close]);
+
+  function onPointerDown(e: React.PointerEvent) {
+    if (closingRef.current) return;
+    dragRef.current = { startY: e.clientY, lastY: e.clientY, lastT: e.timeStamp, vy: 0, dy: 0 };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const panel = panelRef.current;
+    if (panel) panel.style.transition = "none";
+  }
+
+  function onPointerMove(e: React.PointerEvent) {
+    const d = dragRef.current;
+    const panel = panelRef.current;
+    if (!d || !panel) return;
+    const dt = Math.max(1, e.timeStamp - d.lastT);
+    d.vy = (e.clientY - d.lastY) / dt;
+    d.lastY = e.clientY;
+    d.lastT = e.timeStamp;
+    d.dy = Math.max(0, e.clientY - d.startY);
+    if (frameRef.current) return;
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = 0;
+      const cur = dragRef.current;
+      if (!cur || !panelRef.current) return;
+      panelRef.current.style.transform = `translate3d(0, ${cur.dy}px, 0)`;
+      if (scrimRef.current) {
+        const h = panelRef.current.offsetHeight || 1;
+        scrimRef.current.style.opacity = String(Math.max(0, 1 - cur.dy / h));
+      }
+    });
+  }
+
+  function onPointerUp() {
+    const d = dragRef.current;
+    const panel = panelRef.current;
+    dragRef.current = null;
+    if (frameRef.current) {
+      cancelAnimationFrame(frameRef.current);
+      frameRef.current = 0;
+    }
+    if (!d || !panel) return;
+    if (d.dy > 90 || d.vy > 0.6) {
+      close();
+      return;
+    }
+    // kembali ke posisi semula dengan halus
+    panel.style.transition = "transform 0.22s cubic-bezier(0.32, 0.72, 0, 1)";
+    panel.style.transform = "translate3d(0, 0, 0)";
+    if (scrimRef.current) {
+      scrimRef.current.style.transition = "opacity 0.22s ease";
+      scrimRef.current.style.opacity = "1";
+    }
+  }
+
+  return (
+    <>
+      <div ref={scrimRef} className="feed-sheet-scrim" onClick={close} aria-hidden="true" />
+      <div
+        ref={panelRef}
+        className="feed-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label={ui.result.presetLinks}
+        tabIndex={-1}
+      >
+        <div
+          className="feed-sheet-drag"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+        >
+          <div className="feed-sheet-grab">
+            <span className="feed-sheet-handle" aria-hidden="true" />
+          </div>
+          <div className="feed-sheet-head">
+            <h2 className="feed-sheet-title">
+              {ui.result.presetLinks}
+              {sheet.kind === "list" ? (
+                <span className="badge badge-type section-count">{sheet.result.presetLinks?.length ?? 0}</span>
+              ) : null}
+            </h2>
+            {handle ? <span className="feed-sheet-handle-name">{handle}</span> : null}
+          </div>
+        </div>
+        <div className="feed-sheet-body">
+          {sheet.kind === "list" ? (
+            <PresetList presets={sheet.result.presetLinks ?? []} />
+          ) : sheet.kind === "empty" ? (
+            <div className="feed-sheet-note">
+              <strong>{sheet.commentsOff ? ui.search.commentsOffTag : ui.search.missModalTitle}</strong>
+              <p>{sheet.commentsOff ? ui.states.commentsDisabled : ui.search.missModalText}</p>
+            </div>
+          ) : (
+            <div className="feed-sheet-note" role="alert">
+              <p>{sheet.message || ui.search.errGeneric}</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
+});
+
 export function PresetFeed({
   items,
   startIndex,
@@ -166,11 +330,6 @@ export function PresetFeed({
   const lookupsRef = useRef<Record<string, Lookup>>({});
   const sourcesRef = useRef<Record<string, EventSource>>({});
   const [sheet, setSheet] = useState<SheetState | null>(null);
-  const [sheetDrag, setSheetDrag] = useState(0);
-  const [sheetClosing, setSheetClosing] = useState(false);
-  const sheetTimer = useRef<number | null>(null);
-  const dragStartRef = useRef<number | null>(null);
-  const sheetRef = useRef<HTMLDivElement>(null);
   const closedRef = useRef(false);
 
   const total = items.length;
@@ -307,7 +466,6 @@ export function PresetFeed({
     const sources = sourcesRef.current;
     return () => {
       Object.values(sources).forEach((s) => s.close());
-      if (sheetTimer.current) window.clearTimeout(sheetTimer.current);
     };
   }, []);
 
@@ -455,26 +613,7 @@ export function PresetFeed({
     });
   }
 
-  function closeSheet() {
-    if (!sheet || sheetClosing) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) {
-      setSheet(null);
-      setSheetDrag(0);
-      return;
-    }
-    setSheetClosing(true);
-    sheetTimer.current = window.setTimeout(() => {
-      setSheet(null);
-      setSheetClosing(false);
-      setSheetDrag(0);
-    }, 260);
-  }
-
   function showResult(url: string, result: FindResult) {
-    if (sheetTimer.current) window.clearTimeout(sheetTimer.current);
-    setSheetClosing(false);
-    setSheetDrag(0);
     if ((result.presetLinks?.length ?? 0) > 0) {
       setSheet({ kind: "list", url, result });
     } else {
@@ -482,36 +621,15 @@ export function PresetFeed({
     }
   }
 
-  // ----- bottom sheet: Escape, swipe turun -----
+  // Escape menutup feed (saat sheet terbuka, Escape ditangani sheet sendiri)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (sheet) closeSheet();
-      else requestClose();
+      if (e.key === "Escape" && !sheet) requestClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheet]);
-
-  useEffect(() => {
-    if (sheet) sheetRef.current?.focus({ preventScroll: true });
-  }, [sheet]);
-
-  function onSheetPointerDown(e: React.PointerEvent) {
-    dragStartRef.current = e.clientY;
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  }
-  function onSheetPointerMove(e: React.PointerEvent) {
-    if (dragStartRef.current === null) return;
-    setSheetDrag(Math.max(0, e.clientY - dragStartRef.current));
-  }
-  function onSheetPointerUp() {
-    if (dragStartRef.current === null) return;
-    dragStartRef.current = null;
-    if (sheetDrag > 90) closeSheet();
-    else setSheetDrag(0);
-  }
 
   const activeItem = items[active];
   const activeLookup = activeItem ? lookups[activeItem.url] : undefined;
@@ -626,65 +744,7 @@ export function PresetFeed({
         {activeLookup?.state === "running" ? ui.buttons.searching : ""}
       </div>
 
-      {sheet ? (
-        <>
-          <div
-            className={`feed-sheet-scrim${sheetClosing ? " is-closing" : ""}`}
-            onClick={closeSheet}
-            aria-hidden="true"
-          />
-          <div
-            ref={sheetRef}
-            className="feed-sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-label={ui.result.presetLinks}
-            tabIndex={-1}
-            style={
-              sheetClosing
-                ? { transform: "translate3d(0, 100%, 0)", transition: "transform 0.26s cubic-bezier(0.4, 0, 1, 1)" }
-                : sheetDrag
-                  ? { transform: `translate3d(0, ${sheetDrag}px, 0)`, transition: "none" }
-                  : undefined
-            }
-          >
-            <div
-              className="feed-sheet-drag"
-              onPointerDown={onSheetPointerDown}
-              onPointerMove={onSheetPointerMove}
-              onPointerUp={onSheetPointerUp}
-              onPointerCancel={onSheetPointerUp}
-            >
-            <div className="feed-sheet-grab">
-              <span className="feed-sheet-handle" aria-hidden="true" />
-            </div>
-            <div className="feed-sheet-head">
-              <h2 className="feed-sheet-title">
-                {ui.result.presetLinks}
-                {sheet.kind === "list" ? (
-                  <span className="badge badge-type section-count">{sheet.result.presetLinks?.length ?? 0}</span>
-                ) : null}
-              </h2>
-              {sheetItem?.handle ? <span className="feed-sheet-handle-name">{sheetItem.handle}</span> : null}
-            </div>
-            </div>
-            <div className="feed-sheet-body">
-              {sheet.kind === "list" ? (
-                <PresetList presets={sheet.result.presetLinks ?? []} />
-              ) : sheet.kind === "empty" ? (
-                <div className="feed-sheet-note">
-                  <strong>{sheet.commentsOff ? ui.search.commentsOffTag : ui.search.missModalTitle}</strong>
-                  <p>{sheet.commentsOff ? ui.states.commentsDisabled : ui.search.missModalText}</p>
-                </div>
-              ) : (
-                <div className="feed-sheet-note" role="alert">
-                  <p>{sheet.message || ui.search.errGeneric}</p>
-                </div>
-              )}
-            </div>
-          </div>
-        </>
-      ) : null}
+      {sheet ? <PresetSheet sheet={sheet} handle={sheetItem?.handle} onClosed={() => setSheet(null)} /> : null}
     </div>
   );
 }

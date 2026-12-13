@@ -7934,8 +7934,9 @@ body[data-feed-open] .lgt-dock {
   background: var(--surface);
   color: var(--foreground);
   outline: none;
-  animation: feed-rise 0.26s cubic-bezier(0.22, 1, 0.36, 1);
-  transition: transform 0.2s ease;
+  will-change: transform;
+  contain: layout paint;
+  animation: feed-rise 0.3s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .feed-sheet-grab {
@@ -8038,13 +8039,6 @@ body[data-feed-open] .lgt-dock {
   -webkit-user-select: none;
 }
 
-.feed-sheet-scrim {
-  transition: opacity 0.26s ease;
-}
-
-.feed-sheet-scrim.is-closing {
-  opacity: 0;
-}
 
 /* video: 9:16 memenuhi layar, format lain tampil utuh di tengah dengan latar blur */
 .feed-bgblur {
