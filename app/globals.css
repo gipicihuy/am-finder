@@ -8189,7 +8189,7 @@ body[data-feed-open] .lgt-dock {
 .feed-menu-row-notewrap {
   display: block;
   margin-top: 5px;
-  font-size: 12.5px;
+  font-size: 10.5px;
   line-height: 1.3;
 }
 
@@ -8197,9 +8197,9 @@ body[data-feed-open] .lgt-dock {
 .feed-menu-row-note {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   max-width: 100%;
-  padding: 3px 8px;
+  padding: 3px 7px;
   border-radius: 6px;
   background: rgba(250, 204, 21, 0.14);
   color: #fcd34d;
@@ -8209,6 +8209,8 @@ body[data-feed-open] .lgt-dock {
 
 .feed-menu-row-note svg {
   flex: none;
+  width: 11px;
+  height: 11px;
 }
 
 /* Baris terkunci: teks tetap terang, hanya switch yang diredupkan */

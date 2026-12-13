@@ -283,7 +283,7 @@
     "menuMuteDesc": "Bisukan suara video yang sedang diputar",
     "menuBgAudio": "Audio Latar Belakang",
     "menuBgAudioDesc": "Lanjutkan audio saat aplikasi di latar belakang",
-    "menuBgAudioWebWarn": "Khusus aplikasi AM Finder",
+    "menuBgAudioWebWarn": "Hanya dapat digunakan di aplikasi AM Finder",
     "menuSave": "Simpan",
     "menuSaved": "Tersimpan",
     "menuDownloadVideo": "Unduh video",
