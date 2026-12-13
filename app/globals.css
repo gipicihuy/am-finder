@@ -7445,9 +7445,9 @@ body:has(.demo-nav-page) .footer-inner {
 .feed-loading-pill {
   position: absolute;
   left: 50%;
-  bottom: 96px;
-  transform: translateX(-50%);
-  z-index: 5;
+  top: calc(env(safe-area-inset-top, 0px) + 32px);
+  transform: translate(-50%, -50%);
+  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -7458,6 +7458,11 @@ body:has(.demo-nav-page) .footer-inner {
   border: 1px solid rgba(255, 255, 255, 0.14);
   backdrop-filter: blur(10px);
   pointer-events: none;
+}
+
+.feed-loading-pill .feed-spinner {
+  border-color: rgba(255, 255, 255, 0.28);
+  border-top-color: #fff;
 }
 
 .demo-nav-hero {
