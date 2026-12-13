@@ -1,6 +1,6 @@
 import { guardRequest } from "@/lib/anti-scrape";
 import { limitByIp, tooManyRequests } from "@/lib/rate-limit";
-import { getPresetByVideoId, markDead, updatePlayUrl } from "@/lib/jelajah-store";
+import { updateCachedPlayUrl } from "@/lib/preset-cache";
 import { noteDailyQuota, quotaBlockedMinutes } from "@/lib/tikwm-quota";
 
 export const runtime = "nodejs";
@@ -10,9 +10,7 @@ type InFlight = Map<string, Promise<{ ok: boolean; playUrl?: string; reason?: st
 const g = globalThis as typeof globalThis & { __amfJelajahRefresh?: InFlight };
 if (!g.__amfJelajahRefresh) g.__amfJelajahRefresh = new Map();
 
-type FreshResult = { playUrl?: string; dead?: boolean };
-
-async function fetchFreshPlayUrl(id: string): Promise<FreshResult> {
+async function fetchFreshPlayUrl(id: string): Promise<string | null> {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
@@ -26,36 +24,27 @@ async function fetchFreshPlayUrl(id: string): Promise<FreshResult> {
       },
     });
     clearTimeout(timer);
-    if (res.status === 404) return { dead: true };
-    if (!res.ok) return {};
+    if (!res.ok) return null;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const json = (await res.json()) as any;
-    const msg = String(json?.msg || "");
-    if (msg && noteDailyQuota(msg)) return {};
-    if (json?.code !== 0) {
-      // Video dihapus/privat: tikwm tidak bisa mem-parse URL-nya lagi.
-      if (/not found|failed|invalid|deleted|url parsing/i.test(msg)) return { dead: true };
-      return {};
-    }
+    if (json?.msg && noteDailyQuota(json.msg)) return null;
+    if (json?.code !== 0) return null;
     const play: unknown = json.data?.play || json.data?.wmplay;
-    if (typeof play !== "string" || !play) return {};
-    return {
-      playUrl: play.startsWith("//")
-        ? `https:${play}`
-        : play.startsWith("/")
-          ? `https://www.tikwm.com${play}`
-          : play,
-    };
+    if (typeof play !== "string" || !play) return null;
+    return play.startsWith("//")
+      ? `https:${play}`
+      : play.startsWith("/")
+        ? `https://www.tikwm.com${play}`
+        : play;
   } catch {
-    return {};
+    return null;
   }
 }
 
 /**
- * Minta refresh URL putar satu video Jelajah (hanya saat URL di store
- * kedaluwarsa atau gagal diputar). Satu refresh per id pada satu waktu,
- * berhenti total saat kuota harian tikwm sedang dijeda. Video yang terbukti
- * hilang ditandai dead, barisnya tidak dihapus.
+ * Minta refresh URL putar satu video Jelajah (dipanggil hanya saat URL di
+ * cache kedaluwarsa atau gagal diputar). Satu refresh per id pada satu waktu,
+ * dan berhenti total saat kuota harian tikwm sedang dijeda.
  */
 export async function GET(request: Request) {
   const guard = guardRequest(request);
@@ -72,14 +61,6 @@ export async function GET(request: Request) {
     return Response.json({ ok: false, error: "id tidak valid" }, { status: 400 });
   }
 
-  const row = getPresetByVideoId(id);
-  if (!row) {
-    return Response.json({ ok: false, reason: "tidak ada" }, { status: 404, headers: { "Cache-Control": "no-store" } });
-  }
-  if (row.dead) {
-    return Response.json({ ok: false, reason: "dead" }, { status: 410, headers: { "Cache-Control": "no-store" } });
-  }
-
   const blocked = quotaBlockedMinutes();
   if (blocked > 0) {
     return Response.json(
@@ -92,21 +73,17 @@ export async function GET(request: Request) {
   let task = inflight.get(id);
   if (!task) {
     task = (async () => {
-      const fresh = await fetchFreshPlayUrl(id);
-      if (fresh.dead) {
-        markDead(id);
-        return { ok: false, reason: "dead" };
-      }
-      if (!fresh.playUrl) return { ok: false, reason: "gagal" };
-      updatePlayUrl(id, fresh.playUrl);
-      return { ok: true, playUrl: fresh.playUrl };
+      const playUrl = await fetchFreshPlayUrl(id);
+      if (!playUrl) return { ok: false, reason: "gagal" };
+      await updateCachedPlayUrl(id, playUrl);
+      return { ok: true, playUrl };
     })().finally(() => inflight.delete(id));
     inflight.set(id, task);
   }
 
   const result = await task;
   return Response.json(result, {
-    status: result.ok ? 200 : result.reason === "dead" ? 410 : 502,
+    status: result.ok ? 200 : 502,
     headers: { "Cache-Control": "no-store" },
   });
 }

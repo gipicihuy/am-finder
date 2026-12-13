@@ -25,8 +25,6 @@ export type PresetEntry = {
   playUrlNoWm?: string;
   presetCount: number;
   presetType: string;
-  /** Waktu upload video (ms) dari video.createTime kalau ada. */
-  publishedAt: number | null;
   views: number | null;
   likes: number | null;
   found: boolean;
@@ -58,7 +56,6 @@ type RawEntry = {
       title?: unknown;
       description?: unknown;
       cover?: unknown;
-      createTime?: unknown;
       playUrl?: unknown;
       playUrlNoWm?: unknown;
       stats?: { views?: unknown; likes?: unknown };
@@ -139,11 +136,6 @@ function buildIndex(key: string, data: Record<string, RawEntry>): PresetIndex {
       playUrlNoWm: str(v.video?.playUrlNoWm),
       presetCount: Array.isArray(v.presetLinks) ? v.presetLinks.length : 0,
       presetType: str(v.presetLinks?.[0]?.type) || "5mb",
-      publishedAt: (() => {
-        const raw = num(v.video?.createTime);
-        if (raw === null || raw <= 0) return null;
-        return raw < 1e12 ? raw * 1000 : raw;
-      })(),
       views: num(v.video?.stats?.views),
       likes: num(v.video?.stats?.likes),
       found: v.found === true,

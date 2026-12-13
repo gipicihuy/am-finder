@@ -1,7 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
 import { extractVideoUrl, videoIdOf } from "./tiktok-link";
-import { recordPresetFromRow } from "./jelajah-store";
 
 /**
  * Logika bersama untuk menjalankan `lib/amfinder.js`.
@@ -285,13 +284,6 @@ export function runFindProcess(
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
         done({ ok: false, kind: "unreadable", error: "output scraper tidak valid" });
         return;
-      }
-      // Simpan ke penyimpanan permanen Jelajah. Gagal tulis diabaikan dan
-      // tidak boleh memengaruhi hasil pencarian (seperti saveCache).
-      try {
-        recordPresetFromRow(parsed as Record<string, unknown>);
-      } catch {
-        /* diabaikan */
       }
       done({ ok: true, row: parsed as FindRow });
     });

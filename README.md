@@ -305,28 +305,9 @@ yang punya thumb dan URL putar; dedupe per `videoId`.
 - Scroll hanya memuat halaman berikutnya dari indeks; tidak ada scraping, tikwm, atau ffmpeg
   yang dipicu oleh scroll.
 
-### Penyimpanan permanen
-
-Pool Jelajah tidak memakai cache pencarian (`lib/amfinder.cache.json` dibatasi 400 entri
-dengan TTL 24 jam - memang begitu desainnya). Ada penyimpanan terpisah
-`data/jelajah.sqlite` (SQLite bawaan Node 22, WAL + busy_timeout karena scraper bisa
-menulis bersamaan):
-
-- Tabel `presets` di-upsert setiap lookup menemukan preset; `first_seen` dan
-  `published_at` yang sudah terisi tidak ditimpa, tidak ada penghapusan karena TTL.
-- `fresh_ts = COALESCE(published_at, first_seen)` menentukan segmen BARU (7 hari terakhir).
-- Video yang terbukti hilang (404 saat refresh) ditandai `dead = 1`, bukan dihapus.
-- **Batas 100.000 baris** - kalau lewat, baris dengan `last_seen` paling lama dibuang.
-- Backfill sekali dari cache pencarian yang ada saat tabel masih kosong.
-
-Urutan feed: segmen BARU (bucket hari, diacak per seed sesi) diselipkan dengan segmen
-LAMA rasio 3:1 selama BARU masih ada; setelah keduanya habis, epoch naik dan putaran baru
-dimulai lagi dari yang baru.
-
-**Fase 2 (belum dikerjakan, keduanya butuh kuota tikwm):**
-- Deteksi viral lewat pengecekan ulang jumlah view berkala.
-- Worker penemu video baru (menjalankan pencarian + find di latar belakang) supaya pool
-  Jelajah bertambah tanpa bergantung pada hasil pencarian pengguna.
+**Fase 2 (belum dikerjakan):** worker yang terus-menerus menemukan video preset baru
+(menjalankan pencarian + find di latar belakang) supaya pool Jelajah bertambah tanpa
+bergantung pada hasil pencarian pengguna.
 
 ## Catatan
 
