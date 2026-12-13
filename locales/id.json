@@ -68,6 +68,17 @@
     "yesterday": "Kemarin",
     "daysAgo": "{count} hari lalu",
     "openLabel": "Buka {title}",
+    "foundTab": "Ditemukan",
+    "savedTab": "Disimpan",
+    "collections": "Koleksi",
+    "newest": "Terbaru",
+    "oldest": "Terlama",
+    "fromTikTok": "Dari TikTok",
+    "fromYouTube": "Dari YouTube",
+    "searchLabel": "Cari di pustaka",
+    "searchPlaceholder": "Cari judul atau kreator...",
+    "backToCollections": "Koleksi",
+    "emptyList": "Belum ada video di sini.",
     "showMore": "Tampilkan lebih banyak"
   },
   "buttons": {

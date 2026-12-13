@@ -68,6 +68,17 @@
     "yesterday": "昨天",
     "daysAgo": "{count} 天前",
     "openLabel": "打开历史记录 {title}",
+    "foundTab": "已找到",
+    "savedTab": "已保存",
+    "collections": "合集",
+    "newest": "最新",
+    "oldest": "最早",
+    "fromTikTok": "来自 TikTok",
+    "fromYouTube": "来自 YouTube",
+    "searchLabel": "搜索资料库",
+    "searchPlaceholder": "搜索标题或创作者...",
+    "backToCollections": "合集",
+    "emptyList": "这里还没有视频。",
     "showMore": "显示更多"
   },
   "buttons": {

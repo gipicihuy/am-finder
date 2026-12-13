@@ -68,6 +68,17 @@
     "yesterday": "Yesterday",
     "daysAgo": "{count} days ago",
     "openLabel": "Open history {title}",
+    "foundTab": "Found",
+    "savedTab": "Saved",
+    "collections": "Collections",
+    "newest": "Newest",
+    "oldest": "Oldest",
+    "fromTikTok": "From TikTok",
+    "fromYouTube": "From YouTube",
+    "searchLabel": "Search library",
+    "searchPlaceholder": "Search title or creator...",
+    "backToCollections": "Collections",
+    "emptyList": "No videos here yet.",
     "showMore": "Show more"
   },
   "buttons": {

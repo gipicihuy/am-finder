@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Finder } from "@/components/Finder";
-import { HistoryView } from "@/components/HistoryView";
+import { PustakaView } from "@/components/PustakaView";
 import { LiquidTabBar, type LiquidTabDefinition } from "@/components/LiquidTabBar";
 import { useUi } from "@/components/LocaleProvider";
 import { SectionOrnament } from "@/components/Ornament";
@@ -127,7 +127,7 @@ export function DemoBottomNavView() {
   return (
     <div className="demo-nav-page">
       {active === "history" ? (
-        <HistoryView />
+        <PustakaView />
       ) : (
         <>
           <p className="page-tagline">{ui.home.tagline}</p>

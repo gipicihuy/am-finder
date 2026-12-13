@@ -8521,3 +8521,165 @@ body[data-feed-open] {
     transition: none;
   }
 }
+
+/* Halaman Pustaka (components/PustakaView.tsx) */
+.pustaka-tabs {
+  display: flex;
+  gap: 20px;
+  margin-top: 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pustaka-tab {
+  position: relative;
+  flex: none;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-soft);
+  font: inherit;
+  font-size: 15.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.pustaka-tab.is-active {
+  color: var(--foreground);
+}
+
+.pustaka-tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.pustaka-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+
+.pustaka-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px 0 16px;
+  border: 1.5px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.pustaka-sort svg {
+  color: var(--text-soft);
+}
+
+.pustaka-sort-dir {
+  margin-left: 6px;
+  color: var(--foreground) !important;
+}
+
+.pustaka-sort-dir[data-oldest="true"] {
+  transform: rotate(180deg);
+}
+
+.pustaka-search-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.pustaka-search {
+  width: 100%;
+  margin-top: 12px;
+  padding: 11px 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+}
+
+.pustaka-search:focus {
+  border-color: var(--accent);
+}
+
+.pustaka-section {
+  margin: 26px 0 8px;
+  font-size: 21px;
+  line-height: 28px;
+  font-weight: 700;
+}
+
+.pustaka-coll {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pustaka-coll-icon {
+  display: flex;
+  flex: none;
+}
+
+.pustaka-coll-name {
+  flex: 1;
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.pustaka-coll-count {
+  font-size: 14px;
+  color: var(--text-soft);
+}
+
+.pustaka-coll > svg {
+  flex: none;
+  color: var(--text-soft);
+}
+
+.pustaka-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 18px 0 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+}

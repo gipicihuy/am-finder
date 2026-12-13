@@ -1,0 +1,274 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
+import { HistoryRow, LibraryIcon } from "@/components/HistoryView";
+import { useLocale, useUi } from "@/components/LocaleProvider";
+import { SectionOrnament } from "@/components/Ornament";
+import { format } from "@/lib/i18n";
+import { HISTORY_UPDATED_EVENT, readHistoryEntries, type HistoryEntry } from "@/lib/history";
+import { youtubeId } from "@/lib/tiktok-link";
+
+// Halaman Pustaka sesuai mockups/pustaka.html: tab filter, urutan + cari,
+// lalu daftar Koleksi. Datanya dari riwayat di perangkat (HISTORY_KEY).
+// "Disimpan" = video yang belum dicek hasilnya (found === null), sama dengan
+// label "Tersimpan" di riwayat lama.
+
+type View = "all" | "found" | "missing" | "saved" | "tiktok" | "youtube";
+
+const TAB_VIEWS: View[] = ["all", "found", "missing", "saved"];
+const COLLECTION_VIEWS: View[] = ["saved", "found", "missing", "tiktok", "youtube"];
+
+function sourceOf(entry: HistoryEntry): "tiktok" | "youtube" {
+  if (entry.source) return entry.source;
+  return youtubeId(entry.url) ? "youtube" : "tiktok";
+}
+
+function inView(entry: HistoryEntry, view: View): boolean {
+  switch (view) {
+    case "found":
+      return entry.found === true;
+    case "missing":
+      return entry.found === false;
+    case "saved":
+      return entry.found === null;
+    case "tiktok":
+      return sourceOf(entry) === "tiktok";
+    case "youtube":
+      return sourceOf(entry) === "youtube";
+    default:
+      return true;
+  }
+}
+
+const svg = {
+  viewBox: "0 0 24 24",
+  width: 24,
+  height: 24,
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 1.9,
+  strokeLinecap: "round" as const,
+  strokeLinejoin: "round" as const,
+  "aria-hidden": true,
+};
+
+const COLLECTION_ICONS: Record<string, ReactNode> = {
+  saved: (
+    <svg {...svg} fill="currentColor" stroke="none">
+      <path d="M7 3.5h10A1.5 1.5 0 0 1 18.5 5v16.2l-6.5-4.6-6.5 4.6V5A1.5 1.5 0 0 1 7 3.5z" />
+    </svg>
+  ),
+  found: (
+    <svg {...svg}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 12.5l2.7 2.7L16 9.5" />
+    </svg>
+  ),
+  missing: (
+    <svg {...svg}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9 9l6 6M15 9l-6 6" />
+    </svg>
+  ),
+  tiktok: (
+    <svg {...svg}>
+      <ellipse cx="7.2" cy="17.6" rx="3.3" ry="2.9" transform="rotate(-18 7.2 17.6)" />
+      <path d="M10.2 16.9V4.6c0-.6.5-1 1.1-.9 3.4.8 5.4 2.6 5.7 5.7" />
+    </svg>
+  ),
+  youtube: (
+    <svg {...svg}>
+      <rect x="2.5" y="5.5" width="19" height="13" rx="4" />
+      <path d="M10 9.2v5.6l4.8-2.8z" />
+    </svg>
+  ),
+};
+
+export function PustakaView() {
+  const ui = useUi();
+  const { locale } = useLocale();
+  const [entries, setEntries] = useState<HistoryEntry[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [view, setView] = useState<View>("all");
+  const [newestFirst, setNewestFirst] = useState(true);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    const sync = () => setEntries(readHistoryEntries());
+    sync();
+    setLoaded(true);
+    window.addEventListener("storage", sync);
+    window.addEventListener(HISTORY_UPDATED_EVENT, sync);
+    return () => {
+      window.removeEventListener("storage", sync);
+      window.removeEventListener(HISTORY_UPDATED_EVENT, sync);
+    };
+  }, []);
+
+  const counts = useMemo(() => {
+    const out: Record<View, number> = { all: entries.length, found: 0, missing: 0, saved: 0, tiktok: 0, youtube: 0 };
+    for (const entry of entries) {
+      for (const key of COLLECTION_VIEWS) if (inView(entry, key)) out[key] += 1;
+    }
+    return out;
+  }, [entries]);
+
+  const q = query.trim().toLowerCase();
+  const showList = view !== "all" || q.length > 0;
+
+  const list = useMemo(() => {
+    const base = entries.filter((entry) => {
+      if (!inView(entry, view)) return false;
+      if (!q) return true;
+      return [entry.title, entry.author, entry.url].some((value) => value?.toLowerCase().includes(q));
+    });
+    return newestFirst ? base : [...base].reverse();
+  }, [entries, view, q, newestFirst]);
+
+  const tabLabel: Record<string, string> = {
+    all: ui.history.all,
+    found: ui.history.foundTab,
+    missing: ui.history.notFound,
+    saved: ui.history.savedTab,
+  };
+  const collectionLabel: Record<string, string> = {
+    saved: ui.history.savedTab,
+    found: ui.history.foundTab,
+    missing: ui.history.notFound,
+    tiktok: ui.history.fromTikTok,
+    youtube: ui.history.fromYouTube,
+  };
+  const inCollection = view === "tiktok" || view === "youtube";
+
+  return (
+    <section className="history-page pustaka" aria-labelledby="pustaka-title">
+      <h1 className="page-title history-title" id="pustaka-title">
+        <span className="section-ornament" aria-hidden="true">
+          <SectionOrnament />
+        </span>
+        {ui.history.title}
+      </h1>
+
+      <div className="pustaka-tabs" role="tablist" aria-label={ui.history.filtersLabel}>
+        {TAB_VIEWS.map((value) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={view === value}
+            className={`pustaka-tab${view === value ? " is-active" : ""}`}
+            onClick={() => setView(value)}
+          >
+            {tabLabel[value]}
+          </button>
+        ))}
+      </div>
+
+      <div className="pustaka-controls">
+        <button
+          type="button"
+          className="pustaka-sort"
+          onClick={() => setNewestFirst((current) => !current)}
+          aria-label={newestFirst ? ui.history.newest : ui.history.oldest}
+        >
+          <span>{newestFirst ? ui.history.newest : ui.history.oldest}</span>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+          <svg
+            className="pustaka-sort-dir"
+            data-oldest={newestFirst ? undefined : "true"}
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 5v14M6 13l6 6 6-6" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          className="pustaka-search-btn"
+          aria-label={ui.history.searchLabel}
+          aria-expanded={searchOpen}
+          onClick={() => {
+            setSearchOpen((open) => !open);
+            if (searchOpen) setQuery("");
+          }}
+        >
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M16.5 16.5 21 21" />
+          </svg>
+        </button>
+      </div>
+
+      {searchOpen ? (
+        <input
+          className="pustaka-search"
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={ui.history.searchPlaceholder}
+          aria-label={ui.history.searchLabel}
+          autoFocus
+        />
+      ) : null}
+
+      {loaded && !showList ? (
+        <>
+          <h2 className="pustaka-section">{ui.history.collections}</h2>
+          <div className="pustaka-collections">
+            {COLLECTION_VIEWS.map((key) => (
+              <button key={key} type="button" className="pustaka-coll" onClick={() => setView(key)}>
+                <span className="pustaka-coll-icon">{COLLECTION_ICONS[key]}</span>
+                <span className="pustaka-coll-name">{collectionLabel[key]}</span>
+                <span className="pustaka-coll-count">{format(ui.history.count, { count: counts[key] })}</span>
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M9 5l7 7-7 7" />
+                </svg>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+
+      {loaded && showList ? (
+        <>
+          {inCollection ? (
+            <button type="button" className="pustaka-back" onClick={() => setView("all")}>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M15 5l-7 7 7 7" />
+              </svg>
+              {ui.history.backToCollections} · {collectionLabel[view]}
+            </button>
+          ) : null}
+          {list.length === 0 ? (
+            <div className="history-empty">
+              <span className="history-empty-icon" aria-hidden="true">
+                <LibraryIcon />
+              </span>
+              <strong>{ui.history.emptyTitle}</strong>
+              <p>{ui.history.emptyList}</p>
+            </div>
+          ) : (
+            <div className="history-list">
+              <section className="history-group">
+                {list.map((entry) => (
+                  <HistoryRow key={entry.url} entry={entry} locale={locale} ui={ui} />
+                ))}
+              </section>
+            </div>
+          )}
+        </>
+      ) : null}
+    </section>
+  );
+}

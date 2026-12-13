@@ -68,6 +68,17 @@
     "yesterday": "မနေ့က",
     "daysAgo": "{count} ရက်အကြာက",
     "openLabel": "မှတ်တမ်း {title} ကို ဖွင့်ရန်",
+    "foundTab": "တွေ့ရှိသည်",
+    "savedTab": "သိမ်းထားသည်",
+    "collections": "စုစည်းမှုများ",
+    "newest": "အသစ်ဆုံး",
+    "oldest": "အဟောင်းဆုံး",
+    "fromTikTok": "TikTok မှ",
+    "fromYouTube": "YouTube မှ",
+    "searchLabel": "စာကြည့်တိုက်တွင် ရှာရန်",
+    "searchPlaceholder": "ခေါင်းစဉ် သို့မဟုတ် ဖန်တီးသူ ရှာပါ...",
+    "backToCollections": "စုစည်းမှုများ",
+    "emptyList": "ဤနေရာတွင် ဗီဒီယိုမရှိသေးပါ။",
     "showMore": "ပိုမိုကြည့်ရန်"
   },
   "buttons": {

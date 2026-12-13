@@ -78,7 +78,7 @@ function clockOf(entry: HistoryEntry, locale: Locale): string {
   return CLOCK_FORMAT[locale].format(date);
 }
 
-function LibraryIcon() {
+export function LibraryIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="3.5" y="4" width="4" height="16" rx="1" />
@@ -146,7 +146,7 @@ function RowBody({ entry, locale, ui }: { entry: HistoryEntry; locale: Locale; u
   );
 }
 
-function HistoryRow({ entry, locale, ui }: { entry: HistoryEntry; locale: Locale; ui: ReturnType<typeof useUi> }) {
+export function HistoryRow({ entry, locale, ui }: { entry: HistoryEntry; locale: Locale; ui: ReturnType<typeof useUi> }) {
   const isMissing = entry.found === false;
   const href = isMissing ? null : entry.detailPath || entry.url;
   const label = format(ui.history.openLabel, { title: entry.title || entry.url });
