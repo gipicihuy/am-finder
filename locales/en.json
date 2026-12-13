@@ -283,6 +283,7 @@
     "menuMuteDesc": "Silence the video that is playing",
     "menuBgAudio": "Background Audio",
     "menuBgAudioDesc": "Keep audio playing while the app is in the background",
+    "menuBgAudioWebWarn": "Only works in the Android app. On the web, sound still stops when you leave.",
     "menuSave": "Save",
     "menuSaved": "Saved",
     "menuDownloadVideo": "Download video",

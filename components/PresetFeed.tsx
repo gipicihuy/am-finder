@@ -1,6 +1,6 @@
 "use client";
 
-import { handoffBackToVideo, handoffToAudio, isBgAudioOn, prepareAudio, setBgAudio, stopAudioHandoff, syncBgAudioToNative } from "@/lib/bgAudio";
+import { handoffBackToVideo, handoffToAudio, isBgAudioOn, isNativeAppEnv, prepareAudio, setBgAudio, stopAudioHandoff, syncBgAudioToNative } from "@/lib/bgAudio";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FindResult } from "@/lib/types";
 import { PresetList } from "@/components/ResultView";
@@ -494,13 +494,15 @@ const MenuSheet = memo(function MenuSheet({
   ];
 
   const [bgAudio, setBgAudioState] = useState<boolean>(() => isBgAudioOn());
+  const bgAudioSupported = isNativeAppEnv();
   function toggleBgAudio() {
+    if (!bgAudioSupported) return;
     const next = !bgAudio;
     setBgAudio(next);
     setBgAudioState(next);
   }
 
-  const rows: { key: string; title: string; sub: string; icon: React.ReactNode; lead?: React.ReactNode; run: () => void; toggle?: boolean }[] = [
+  const rows: { key: string; title: string; sub: string; icon: React.ReactNode; lead?: React.ReactNode; run: () => void; toggle?: boolean; disabled?: boolean; warn?: boolean }[] = [
     { key: "open", title: ui.search.menuOpenTikTok, sub: ui.search.menuOpenTikTokDesc, icon: <Ico size={22}><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></Ico>, run: onOpen },
     {
       key: "sound",
@@ -514,10 +516,12 @@ const MenuSheet = memo(function MenuSheet({
     {
       key: "bgaudio",
       title: ui.search.menuBgAudio,
-      sub: ui.search.menuBgAudioDesc,
+      sub: bgAudioSupported ? ui.search.menuBgAudioDesc : ui.search.menuBgAudioWebWarn,
       icon: null,
       lead: <HeadphoneIcon />,
-      toggle: bgAudio,
+      toggle: bgAudioSupported ? bgAudio : false,
+      disabled: !bgAudioSupported,
+      warn: !bgAudioSupported,
       run: toggleBgAudio,
     },
   ];
@@ -565,13 +569,14 @@ const MenuSheet = memo(function MenuSheet({
                 type="button"
                 className="feed-menu-row"
                 onClick={r.run}
+                disabled={r.disabled}
                 role={r.toggle === undefined ? undefined : "switch"}
                 aria-checked={r.toggle === undefined ? undefined : r.toggle}
               >
                 {r.lead ? <span className="feed-menu-row-lead">{r.lead}</span> : null}
                 <span className="feed-menu-row-text">
                   <span className="feed-menu-row-title">{r.title}</span>
-                  <span className="feed-menu-row-sub">{r.sub}</span>
+                  <span className={r.warn ? "feed-menu-row-sub is-warn" : "feed-menu-row-sub"}>{r.sub}</span>
                 </span>
                 {r.toggle === undefined ? (
                   <span className="feed-menu-row-icon">{r.icon}</span>

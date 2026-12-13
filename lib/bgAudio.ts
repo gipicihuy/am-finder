@@ -8,7 +8,13 @@ function nativeBridge(): NativeBridge | undefined {
   return (window as unknown as { AMFinderNative?: NativeBridge }).AMFinderNative;
 }
 
+/** Audio Latar Belakang hanya didukung di APK native; di web selalu dianggap mati. */
+export function isNativeAppEnv(): boolean {
+  return nativeBridge() !== undefined;
+}
+
 export function isBgAudioOn(): boolean {
+  if (!isNativeAppEnv()) return false;
   try {
     return window.localStorage.getItem(KEY) === "1";
   } catch {

@@ -8186,6 +8186,15 @@ body[data-feed-open] .lgt-dock {
   white-space: nowrap;
 }
 
+.feed-menu-row-sub.is-warn {
+  white-space: normal;
+  color: #f5a524;
+}
+
+.feed-menu-row:disabled:has(.is-warn) {
+  cursor: default;
+}
+
 .feed-menu-row-sub.is-error {
   color: var(--danger-text);
   white-space: normal;
