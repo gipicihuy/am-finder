@@ -1,6 +1,6 @@
 "use client";
 
-import { handoffBackToVideo, handoffToAudio, isBgAudioOn, prepareAudio, setBgAudio, stopAudioHandoff, syncBgAudioToNative } from "@/lib/bgAudio";
+import { isBgAudioOn, setBgAudio, stopMirror, syncBgAudioToNative, syncVideoToMirror, tickMirror } from "@/lib/bgAudio";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FindResult } from "@/lib/types";
 import { PresetList } from "@/components/ResultView";
@@ -760,32 +760,29 @@ export function PresetFeed({
   // ----- tab tersembunyi: jeda; balik lagi: lanjut (kecuali user menjeda) -----
   useEffect(() => {
     syncBgAudioToNative();
-    const stopHandoff = stopAudioHandoff;
+    const activeVideo = () => elsRef.current[activeRef.current];
+    const tick = () => {
+      tickMirror(activeVideo(), !pausedRef.current && !soundOffRef.current, soundOffRef.current);
+    };
     const onVis = () => {
       if (document.hidden) {
-        if (isBgAudioOn()) {
-          if (!pausedRef.current && !soundOffRef.current) handoffToAudio(elsRef.current[activeRef.current]);
-          return;
-        }
-        elsRef.current[activeRef.current]?.pause();
+        // Switch menyala: audio pendamping sudah berbunyi, biarkan. Mati: jeda seperti biasa.
+        if (!isBgAudioOn()) activeVideo()?.pause();
       } else {
-        handoffBackToVideo(elsRef.current[activeRef.current]);
+        syncVideoToMirror(activeVideo());
         applyPlaybackRef.current();
-        prep();
+        tick();
       }
     };
-    const prep = () => {
-      if (!document.hidden) prepareAudio(elsRef.current[activeRef.current]);
-    };
-    prep();
-    const prepTimer = window.setInterval(prep, 1500);
-    window.addEventListener("am-bg-audio-change", prep);
+    tick();
+    const tickTimer = window.setInterval(tick, 400);
+    window.addEventListener("am-bg-audio-change", tick);
     document.addEventListener("visibilitychange", onVis);
     return () => {
       document.removeEventListener("visibilitychange", onVis);
-      window.removeEventListener("am-bg-audio-change", prep);
-      window.clearInterval(prepTimer);
-      stopHandoff();
+      window.removeEventListener("am-bg-audio-change", tick);
+      window.clearInterval(tickTimer);
+      stopMirror(activeVideo(), soundOffRef.current);
     };
   }, []);
 
