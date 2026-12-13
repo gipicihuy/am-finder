@@ -1,5 +1,6 @@
 "use client";
 
+import { isBgAudioOn, setBgAudio, syncBgAudioToNative } from "@/lib/bgAudio";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FindResult } from "@/lib/types";
 import { PresetList } from "@/components/ResultView";
@@ -492,23 +493,11 @@ const MenuSheet = memo(function MenuSheet({
     { key: "share", label: copied ? ui.buttons.copied : ui.search.menuShare, icon: <Ico><path d="M12 16V4m0 0-4 4m4-4 4 4M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6" /></Ico>, run: () => void onShare() },
   ];
 
-  const [bgAudio, setBgAudio] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem("am-bg-audio") === "1";
-    } catch {
-      return false;
-    }
-  });
+  const [bgAudio, setBgAudioState] = useState<boolean>(() => isBgAudioOn());
   function toggleBgAudio() {
-    setBgAudio((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem("am-bg-audio", next ? "1" : "0");
-      } catch {
-        /* abaikan: penyimpanan tidak tersedia */
-      }
-      return next;
-    });
+    const next = !bgAudio;
+    setBgAudio(next);
+    setBgAudioState(next);
   }
 
   const rows: { key: string; title: string; sub: string; icon: React.ReactNode; lead?: React.ReactNode; run: () => void; toggle?: boolean }[] = [
@@ -770,8 +759,10 @@ export function PresetFeed({
 
   // ----- tab tersembunyi: jeda; balik lagi: lanjut (kecuali user menjeda) -----
   useEffect(() => {
+    syncBgAudioToNative();
     const onVis = () => {
       if (document.hidden) {
+        if (isBgAudioOn()) return;
         elsRef.current[activeRef.current]?.pause();
       } else {
         applyPlaybackRef.current();

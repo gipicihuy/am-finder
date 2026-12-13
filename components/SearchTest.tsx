@@ -1,5 +1,6 @@
 "use client";
 
+import { isBgAudioOn } from "@/lib/bgAudio";
 import { isVideoLink, presetPathOf } from "@/lib/tiktok-link";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { FindResult, ExplorePresetItem } from "@/lib/types";
@@ -1168,6 +1169,7 @@ export default function SearchTest({
   useEffect(() => {
     const onVisibilityChange = () => {
       if (document.hidden) {
+        if (isBgAudioOn()) return;
         if (videoRef.current && !videoRef.current.paused) {
           videoRef.current.pause();
         }

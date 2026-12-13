@@ -150,6 +150,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void setBackgroundAudio(boolean on) {
+            if (activity != null) activity.keepAudioInBackground = on;
+        }
+
+        @JavascriptInterface
         public boolean openContent(String url, String platform, String contentId) {
             if (activity != null) {
                 return activity.openContentFromWeb(url, platform, contentId);
@@ -192,6 +197,8 @@ public class MainActivity extends Activity {
     private static final long VIDEO_END_MARGIN_MS = 350;
 
     private WebView web;
+    /** true = pengguna menyalakan "Audio Latar Belakang": WebView tidak dijeda saat app dikecilkan. */
+    volatile boolean keepAudioInBackground = false;
     private FrameLayout splash;
     private VideoView video;
     private FrameLayout progressTrack;
@@ -1428,7 +1435,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        web.onPause();
+        if (!keepAudioInBackground) web.onPause();
         if (!splashHidden && videoReady) video.pause();
         super.onPause();
     }
