@@ -65,6 +65,9 @@ export interface AmShapeLayer extends AmLayerBase {
   shapeType: string;
   fillType: "media" | "color" | "gradient" | "intrinsic" | "none";
   fillColor: number[];
+  gradientStartColor?: number[];
+  gradientEndColor?: number[];
+  gradientAngle?: number;
   fillImage: string | null;
   slotId: string | null;
   mediaFillMode: "fill" | "fit";

@@ -68,6 +68,8 @@ in vec2 vWorld;
 uniform sampler2D uTex;
 uniform int uUseTex;
 uniform vec4 uColor;
+uniform vec4 uGradEnd;
+uniform float uGradAngle;
 uniform float uOpacity;
 uniform int uShapeKind; // 0=rect, 1=roundrect, 2=circle
 uniform float uRoundness;
@@ -110,7 +112,14 @@ void main() {
     uv = applyTileUv(uv, uTileParams);
   }
   vec2 sampleUv = uv * uUvRect.zw + uUvRect.xy;
-  vec4 base = uUseTex == 1 ? texture(uTex, clamp(sampleUv, 0.0, 1.0)) : uColor;
+  vec4 base = uColor;
+  if (uUseTex == 1) {
+    base = texture(uTex, clamp(sampleUv, 0.0, 1.0));
+  } else if (uUseTex == 2) {
+    vec2 gdir = vec2(cos(uGradAngle), sin(uGradAngle));
+    float gt = clamp(dot(uv - 0.5, gdir) + 0.5, 0.0, 1.0);
+    base = mix(uColor, uGradEnd, gt);
+  }
   float alpha = base.a * uOpacity;
   if (uTileOn == 0) {
     if (uShapeKind == 2) {
@@ -719,7 +728,11 @@ export class AmWebGLRenderer {
           const mag = evaluateAnyProp(eff.props.mag, normT, 0);
           const angle = (evaluateAnyProp(eff.props.angle, normT, 0) * Math.PI) / 180;
           const phase = evaluateAnyProp(eff.props.phase, normT, 0);
-          const v = Math.sin((tSec * freq + phase) * Math.PI * 2) * mag;
+          const waveType = evaluateAnyProp(eff.props.type, normT, 0);
+          const cyc = (tSec * freq + phase) % 1;
+          const tri = 1 - 4 * Math.abs(Math.round(cyc - 0.25) - (cyc - 0.25));
+          const wave = waveType >= 0.5 ? tri : Math.sin((tSec * freq + phase) * Math.PI * 2);
+          const v = wave * mag;
           tx += Math.cos(angle) * v;
           ty += Math.sin(angle) * v;
         } else if (eff.id === "com.alightcreative.effects.swing2" || eff.id === "com.alightcreative.effects.swing") {
@@ -727,7 +740,11 @@ export class AmWebGLRenderer {
           const a2 = evaluateAnyProp(eff.props.a2, normT, 0);
           const freq = evaluateAnyProp(eff.props.freq, normT, 1);
           const phase = evaluateAnyProp(eff.props.phase, normT, 0);
-          const w = 0.5 + 0.5 * Math.sin((tSec * freq + phase) * Math.PI * 2);
+          const waveType = evaluateAnyProp(eff.props.type, normT, 0);
+          const cyc = (tSec * freq + phase) % 1;
+          const tri = 1 - 4 * Math.abs(Math.round(cyc - 0.25) - (cyc - 0.25));
+          const sVal = waveType >= 0.5 ? tri : Math.sin((tSec * freq + phase) * Math.PI * 2);
+          const w = 0.5 + 0.5 * sVal;
           rot += a1 + (a2 - a1) * w;
         } else if (eff.id === "com.alightcreative.effects.transform") {
           const off = eff.props.offset ? evaluateVecProp(eff.props.offset as never, normT) : [0, 0];
@@ -878,6 +895,9 @@ export class AmWebGLRenderer {
     let texH = 0;
     let fillMode: "fill" | "fit" = "fill";
     let color: number[] = [1, 1, 1, 1];
+    let gradEnd: number[] = [0, 0, 0, 0];
+    let gradAngle = 0;
+    let useGradient = false;
     let shapeKind = 0;
     let roundness = 0;
 
@@ -904,6 +924,11 @@ export class AmWebGLRenderer {
           texW = 720;
           texH = 1280;
         }
+      } else if (s.fillType === "gradient") {
+        useGradient = true;
+        color = s.gradientStartColor ?? [0, 0, 0, 0];
+        gradEnd = s.gradientEndColor ?? [0, 0, 0, 0.85];
+        gradAngle = ((s.gradientAngle ?? 90) * Math.PI) / 180;
       } else if (s.fillType === "none") {
         return;
       }
@@ -971,8 +996,10 @@ export class AmWebGLRenderer {
     gl.uniformMatrix3fv(gl.getUniformLocation(this.layerProg, "uMatrix"), false, finalMat);
     gl.uniformMatrix3fv(gl.getUniformLocation(this.layerProg, "uInvMatrix"), false, mat3Invert(finalMat));
     gl.uniform2f(gl.getUniformLocation(this.layerProg, "uResolution"), resW, resH);
-    gl.uniform1i(gl.getUniformLocation(this.layerProg, "uUseTex"), tex ? 1 : 0);
+    gl.uniform1i(gl.getUniformLocation(this.layerProg, "uUseTex"), tex ? 1 : useGradient ? 2 : 0);
     gl.uniform4f(gl.getUniformLocation(this.layerProg, "uColor"), color[0], color[1], color[2], color[3]);
+    gl.uniform4f(gl.getUniformLocation(this.layerProg, "uGradEnd"), gradEnd[0], gradEnd[1], gradEnd[2], gradEnd[3]);
+    gl.uniform1f(gl.getUniformLocation(this.layerProg, "uGradAngle"), gradAngle);
     gl.uniform1f(gl.getUniformLocation(this.layerProg, "uOpacity"), opacity);
     gl.uniform1i(gl.getUniformLocation(this.layerProg, "uShapeKind"), shapeKind);
     gl.uniform1f(gl.getUniformLocation(this.layerProg, "uRoundness"), roundness);

@@ -381,6 +381,40 @@ export function DemoWebRendererPage() {
             </p>
           ) : null}
         </div>
+        {project ? (
+          <div className="web-render-header-actions">
+            <select
+              className="web-render-res-select"
+              value={resolution}
+              onChange={(e) => setResolution(e.target.value as ExportResolution)}
+              disabled={exporting}
+              aria-label={wr.resolution}
+            >
+              <option value="720p">720p</option>
+              <option value="1080p">1080p</option>
+              <option value="original">
+                {wr.resOriginal} ({project.scene.width}x{project.scene.height})
+              </option>
+            </select>
+            {exporting ? (
+              <button
+                type="button"
+                className="web-render-export-btn web-render-cancel-btn"
+                onClick={() => exportAbortRef.current?.abort()}
+              >
+                {wr.cancelExport} ({exportPct}%)
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="web-render-export-btn"
+                onClick={handleExport}
+              >
+                {wr.exportBtn}
+              </button>
+            )}
+          </div>
+        ) : null}
       </header>
 
       {loading ? (
@@ -392,7 +426,7 @@ export function DemoWebRendererPage() {
           <p>{loadError}</p>
         </div>
       ) : project ? (
-        <div className="web-render-body">
+        <div className="web-render-studio">
           <div className="web-render-stage-col">
             <div
               className="web-render-canvas-wrap"
@@ -402,17 +436,13 @@ export function DemoWebRendererPage() {
             >
               <canvas ref={canvasRef} className="web-render-canvas" />
             </div>
+          </div>
 
+          <div className="web-render-dock">
             <div className="web-render-controls">
-              <button
-                type="button"
-                className="web-render-play-btn"
-                onClick={() => setPlaying((p) => !p)}
-                disabled={exporting}
-                aria-label={playing ? wr.pause : wr.play}
-              >
-                {playing ? wr.pause : wr.play}
-              </button>
+              <span className="web-render-time">
+                {formatTimeMs(currentMs)} / {formatTimeMs(totalMs)}
+              </span>
               <input
                 type="range"
                 className="web-render-seek"
@@ -424,45 +454,15 @@ export function DemoWebRendererPage() {
                 disabled={exporting}
                 aria-label={wr.seek}
               />
-              <span className="web-render-time">
-                {formatTimeMs(currentMs)} / {formatTimeMs(totalMs)}
-              </span>
-            </div>
-
-            <div className="web-render-export-bar">
-              <label className="web-render-res-label">
-                <span>{wr.resolution}</span>
-                <select
-                  className="web-render-res-select"
-                  value={resolution}
-                  onChange={(e) => setResolution(e.target.value as ExportResolution)}
-                  disabled={exporting}
-                >
-                  <option value="720p">720p</option>
-                  <option value="1080p">1080p</option>
-                  <option value="original">
-                    {wr.resOriginal} ({project.scene.width}x{project.scene.height})
-                  </option>
-                </select>
-              </label>
-
-              {exporting ? (
-                <button
-                  type="button"
-                  className="web-render-export-btn web-render-cancel-btn"
-                  onClick={() => exportAbortRef.current?.abort()}
-                >
-                  {wr.cancelExport} ({exportPct}%)
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="web-render-export-btn"
-                  onClick={handleExport}
-                >
-                  {wr.exportBtn}
-                </button>
-              )}
+              <button
+                type="button"
+                className="web-render-play-btn"
+                onClick={() => setPlaying((p) => !p)}
+                disabled={exporting}
+                aria-label={playing ? wr.pause : wr.play}
+              >
+                {playing ? wr.pause : wr.play}
+              </button>
             </div>
 
             {exporting ? (
@@ -474,9 +474,57 @@ export function DemoWebRendererPage() {
                 {exportNote}
               </p>
             ) : null}
-          </div>
 
-          <aside className="web-render-sidebar">
+            {slotError ? (
+              <p className="web-render-slot-err" role="alert">
+                {slotError}
+              </p>
+            ) : null}
+
+            {project.mediaSlots.length === 0 ? (
+              <p className="web-render-empty">{wr.noSlots}</p>
+            ) : (
+              <div className="web-render-slots-strip" role="list" aria-label={wr.slotsTitle.replace("{count}", String(project.mediaSlots.length))}>
+                {project.mediaSlots.map((slot, idx) => {
+                  const preview = slotPreviews[slot.slotId];
+                  const isVid = Boolean(slot.defaultMime?.startsWith("video/") || preview?.startsWith("data:video/"));
+                  return (
+                    <label
+                      key={slot.slotId}
+                      className="web-render-tile"
+                      title={slot.label}
+                      role="listitem"
+                    >
+                      <span className="web-render-tile-num">{idx + 1}</span>
+                      {preview ? (
+                        isVid ? (
+                          <video src={preview} muted playsInline preload="metadata" />
+                        ) : (
+                          <img src={preview} alt={slot.label} />
+                        )
+                      ) : (
+                        <span className="web-render-tile-empty">+</span>
+                      )}
+                      <span className="web-render-tile-cap">
+                        {preview ? wr.replaceMedia : wr.pickMedia}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*,video/*"
+                        className="sr-only"
+                        aria-label={`${slot.label} - ${preview ? wr.replaceMedia : wr.pickMedia}`}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0] ?? null;
+                          void handlePickSlotFile(slot.slotId, f);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+
             {project.unsupportedEffects.length > 0 ? (
               <div className="web-render-warning" role="alert">
                 <strong>
@@ -489,56 +537,7 @@ export function DemoWebRendererPage() {
                 </ul>
               </div>
             ) : null}
-
-            <h2 className="web-render-slots-title">
-              {wr.slotsTitle.replace("{count}", String(project.mediaSlots.length))}
-            </h2>
-            {slotError ? (
-              <p className="web-render-slot-err" role="alert">
-                {slotError}
-              </p>
-            ) : null}
-
-            {project.mediaSlots.length === 0 ? (
-              <p className="web-render-empty">{wr.noSlots}</p>
-            ) : (
-              <ul className="web-render-slots-list">
-                {project.mediaSlots.map((slot, idx) => {
-                  const preview = slotPreviews[slot.slotId];
-                  return (
-                    <li key={slot.slotId} className="web-render-slot-item">
-                      <div className="web-render-slot-thumb">
-                        {preview ? (
-                          <img src={preview} alt={slot.label} />
-                        ) : (
-                          <span>#{idx + 1}</span>
-                        )}
-                      </div>
-                      <div className="web-render-slot-info">
-                        <span className="web-render-slot-name">{slot.label}</span>
-                        <span className="web-render-slot-meta">
-                          {formatTimeMs(slot.firstStartTime)} - {formatTimeMs(slot.firstEndTime)}
-                        </span>
-                      </div>
-                      <label className="web-render-slot-pick">
-                        {preview ? wr.replaceMedia : wr.pickMedia}
-                        <input
-                          type="file"
-                          accept="image/*,video/*"
-                          className="sr-only"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0] ?? null;
-                            void handlePickSlotFile(slot.slotId, f);
-                            e.target.value = "";
-                          }}
-                        />
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </aside>
+          </div>
         </div>
       ) : null}
     </section>

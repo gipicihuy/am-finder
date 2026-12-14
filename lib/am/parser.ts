@@ -263,7 +263,11 @@ function parseSceneElement(
       const fillImage = child.getAttribute("fillImage") || null;
       const mediaFillMode = child.getAttribute("mediaFillMode") === "fit" ? "fit" : "fill";
       const fillColorEl = findDirectChild(child, "fillColor");
-      const fillColor = parseAmColor(fillColorEl?.getAttribute("value"), [0.2, 0.2, 0.2, 1]);
+      const fillColor = parseAmColor(fillColorEl?.getAttribute("value"), [0, 0, 0, 0]);
+      const gradEl = findDirectChild(child, "gradient");
+      const gradientStartColor = gradEl ? parseAmColor(gradEl.getAttribute("startColor"), [0, 0, 0, 0]) : undefined;
+      const gradientEndColor = gradEl ? parseAmColor(gradEl.getAttribute("endColor"), [0, 0, 0, 1]) : undefined;
+      const gradientAngle = gradEl ? Number(gradEl.getAttribute("angle") || 0) : 0;
       const strokeEl = findDirectChild(child, "stroke");
       const strokeColor = strokeEl ? parseAmColor(strokeEl.getAttribute("color"), [1, 1, 1, 1]) : null;
       const strokeWidth = strokeEl ? Number(strokeEl.getAttribute("size")) || 0 : 0;
@@ -303,6 +307,9 @@ function parseSceneElement(
         shapeType,
         fillType,
         fillColor,
+        gradientStartColor,
+        gradientEndColor,
+        gradientAngle,
         fillImage,
         slotId,
         mediaFillMode,
