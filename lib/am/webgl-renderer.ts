@@ -38,23 +38,32 @@ layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec2 aUv;
 uniform mat3 uMatrix;
 uniform vec2 uResolution;
+uniform int uTileOn;
 out vec2 vUv;
-out vec2 vScreenUv;
+out vec2 vWorld;
 void main() {
   vUv = aUv;
-  vec3 world = uMatrix * vec3(aPos, 1.0);
-  vec2 ndc = vec2(
-    (world.x / uResolution.x) * 2.0 - 1.0,
-    1.0 - (world.y / uResolution.y) * 2.0
-  );
-  vScreenUv = ndc * 0.5 + 0.5;
-  gl_Position = vec4(ndc, 0.0, 1.0);
+  if (uTileOn == 1) {
+    vWorld = vec2(
+      (aPos.x * 0.5 + 0.5) * uResolution.x,
+      (1.0 - (aPos.y * 0.5 + 0.5)) * uResolution.y
+    );
+    gl_Position = vec4(aPos, 0.0, 1.0);
+  } else {
+    vec3 world = uMatrix * vec3(aPos, 1.0);
+    vWorld = world.xy;
+    vec2 ndc = vec2(
+      (world.x / uResolution.x) * 2.0 - 1.0,
+      1.0 - (world.y / uResolution.y) * 2.0
+    );
+    gl_Position = vec4(ndc, 0.0, 1.0);
+  }
 }`;
 
 const LAYER_FS = `#version 300 es
 precision highp float;
 in vec2 vUv;
-in vec2 vScreenUv;
+in vec2 vWorld;
 uniform sampler2D uTex;
 uniform int uUseTex;
 uniform vec4 uColor;
@@ -62,21 +71,62 @@ uniform float uOpacity;
 uniform int uShapeKind; // 0=rect, 1=roundrect, 2=circle
 uniform float uRoundness;
 uniform vec2 uSize;
+uniform vec4 uUvRect; // offsetX, offsetY, scaleX, scaleY
+uniform int uTileOn;
+uniform mat3 uInvMatrix;
+uniform vec4 uTileParams; // scale, phase, angleRad, mirrorFlag + 2*vertoffs
 out vec4 outColor;
 
+vec2 applyTileUv(vec2 uv, vec4 tp) {
+  float sc = max(0.05, tp.x);
+  uv = (uv - 0.5) * sc + 0.5;
+  float ang = tp.z;
+  if (abs(ang) > 0.0001) {
+    vec2 d = uv - 0.5;
+    float c = cos(ang), s = sin(ang);
+    uv = vec2(d.x * c - d.y * s, d.x * s + d.y * c) + 0.5;
+  }
+  bool vertoffs = tp.w >= 1.5;
+  bool mirror = (tp.w > 0.5 && tp.w < 1.5) || tp.w > 2.5;
+  if (vertoffs) {
+    float col = floor(uv.x);
+    uv.y += mod(col, 2.0) * tp.y;
+  } else {
+    uv.x += tp.y;
+  }
+  if (mirror) {
+    vec2 fl = floor(uv);
+    uv = fract(uv);
+    if (mod(fl.x, 2.0) >= 1.0) uv.x = 1.0 - uv.x;
+    if (mod(fl.y, 2.0) >= 1.0) uv.y = 1.0 - uv.y;
+  } else {
+    uv = fract(uv);
+  }
+  return uv;
+}
+
 void main() {
-  vec4 base = uUseTex == 1 ? texture(uTex, vUv) : uColor;
+  vec2 uv = vUv;
+  if (uTileOn == 1) {
+    vec3 loc = uInvMatrix * vec3(vWorld, 1.0);
+    uv = loc.xy * 0.5 + 0.5;
+    uv = applyTileUv(uv, uTileParams);
+  }
+  vec2 sampleUv = uv * uUvRect.zw + uUvRect.xy;
+  vec4 base = uUseTex == 1 ? texture(uTex, clamp(sampleUv, 0.0, 1.0)) : uColor;
   float alpha = base.a * uOpacity;
-  if (uShapeKind == 2) {
-    vec2 p = vUv * 2.0 - 1.0;
-    float d = length(p);
-    float aa = fwidth(d);
-    alpha *= 1.0 - smoothstep(1.0 - aa, 1.0 + aa, d);
-  } else if (uShapeKind == 1 && uRoundness > 0.0) {
-    vec2 halfSize = uSize * 0.5;
-    vec2 p = abs((vUv - 0.5) * uSize) - (halfSize - vec2(uRoundness));
-    float d = length(max(p, 0.0)) + min(max(p.x, p.y), 0.0) - uRoundness;
-    alpha *= 1.0 - smoothstep(-1.0, 1.0, d);
+  if (uTileOn == 0) {
+    if (uShapeKind == 2) {
+      vec2 p = uv * 2.0 - 1.0;
+      float d = length(p);
+      float aa = fwidth(d);
+      alpha *= 1.0 - smoothstep(1.0 - aa, 1.0 + aa, d);
+    } else if (uShapeKind == 1 && uRoundness > 0.0) {
+      vec2 halfSize = uSize * 0.5;
+      vec2 p = abs((uv - 0.5) * uSize) - (halfSize - vec2(uRoundness));
+      float d = length(max(p, 0.0)) + min(max(p.x, p.y), 0.0) - uRoundness;
+      alpha *= 1.0 - smoothstep(-1.0, 1.0, d);
+    }
   }
   outColor = vec4(base.rgb * alpha, alpha);
 }`;
@@ -343,6 +393,21 @@ function mat3Mul(a: number[], b: number[]): number[] {
     a[0] * b[6] + a[3] * b[7] + a[6] * b[8],
     a[1] * b[6] + a[4] * b[7] + a[7] * b[8],
     a[2] * b[6] + a[5] * b[7] + a[8] * b[8],
+  ];
+}
+
+function mat3Invert(m: number[]): number[] {
+  const [a, b, c, d, e, f, g, h, i] = m;
+  const A = e * i - f * h;
+  const B = f * g - d * i;
+  const C = d * h - e * g;
+  const det = a * A + b * B + c * C;
+  if (Math.abs(det) < 1e-8) return mat3Identity();
+  const inv = 1 / det;
+  return [
+    A * inv, (c * h - b * i) * inv, (b * f - c * e) * inv,
+    B * inv, (a * i - c * g) * inv, (c * d - a * f) * inv,
+    C * inv, (b * g - a * h) * inv, (a * e - b * d) * inv,
   ];
 }
 
@@ -657,6 +722,7 @@ export class AmWebGLRenderer {
     // Alight Motion renders layers bottom-to-top in XML document order (later layers on top)
     for (const layer of scene.layers) {
       if (layer.hidden || layer.kind === "nullobj") continue;
+      if (layer.blending === "mask") continue;
       if (timeMs < layer.startTime || timeMs > layer.endTime) continue;
 
       const dur = Math.max(1, layer.endTime - layer.startTime);
@@ -742,6 +808,9 @@ export class AmWebGLRenderer {
     let w = 200;
     let h = 200;
     let tex: WebGLTexture | null = null;
+    let texW = 0;
+    let texH = 0;
+    let fillMode: "fill" | "fit" = "fill";
     let color: number[] = [1, 1, 1, 1];
     let shapeKind = 0;
     let roundness = 0;
@@ -752,6 +821,7 @@ export class AmWebGLRenderer {
       w = (sz[0] ?? 100) * 2;
       h = (sz[1] ?? 100) * 2;
       color = s.fillColor;
+      fillMode = s.mediaFillMode;
       if (s.shapeType === ".circle") shapeKind = 2;
       else if (s.shapeType === ".roundrect") {
         shapeKind = 1;
@@ -759,9 +829,14 @@ export class AmWebGLRenderer {
       }
       if (s.fillType === "media") {
         if (s.slotId && this.slotTextures.has(s.slotId)) {
-          tex = this.slotTextures.get(s.slotId)!.tex;
+          const entry = this.slotTextures.get(s.slotId)!;
+          tex = entry.tex;
+          texW = entry.src.width;
+          texH = entry.src.height;
         } else {
           tex = this.getOrCreatePlaceholderTexture(s.slotId || s.id);
+          texW = 720;
+          texH = 1280;
         }
       } else if (s.fillType === "none") {
         return;
@@ -772,6 +847,8 @@ export class AmWebGLRenderer {
       tex = tEntry.tex;
       w = tEntry.width;
       h = tEntry.height;
+      texW = w;
+      texH = h;
     } else if (layer.kind === "embedScene") {
       const em = layer as AmEmbedSceneLayer;
       let fbo = this.embedFbos.get(em.id);
@@ -781,20 +858,52 @@ export class AmWebGLRenderer {
       }
       const localTime = timeMs - em.startTime + em.inTime;
       this.renderSceneToFbo(em.scene, localTime, fbo);
-      // Restore layer target FBO after recursive embed render
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboLayerA.fbo);
       gl.viewport(0, 0, this.fboLayerA.width, this.fboLayerA.height);
       tex = fbo.tex;
       w = em.scene.width;
       h = em.scene.height;
+      texW = w;
+      texH = h;
     }
 
     const sizeMat = [w * 0.5, 0, 0, 0, h * 0.5, 0, 0, 0, 1];
     const sceneScaleMat = [scaleX, 0, 0, 0, scaleY, 0, 0, 0, 1];
     const finalMat = mat3Mul(sceneScaleMat, mat3Mul(mat, sizeMat));
 
+    // Aspect-ratio cover/contain UV rect
+    let uvRect = [0, 0, 1, 1];
+    if (tex && texW > 0 && texH > 0 && w > 0 && h > 0) {
+      const boxRatio = w / h;
+      const imgRatio = texW / texH;
+      if (fillMode === "fill") {
+        if (imgRatio > boxRatio) {
+          const sx = boxRatio / imgRatio;
+          uvRect = [(1 - sx) * 0.5, 0, sx, 1];
+        } else {
+          const sy = imgRatio / boxRatio;
+          uvRect = [0, (1 - sy) * 0.5, 1, sy];
+        }
+      }
+    }
+
+    // Check layer-local tile effect
+    const tileEff = layer.effects.find((e) => !e.hidden && e.id === "com.alightcreative.effects.tile");
+    let tileOn = 0;
+    let tileParams = [1, 0, 0, 0];
+    if (tileEff && tex) {
+      tileOn = 1;
+      const tsc = evaluateAnyProp(tileEff.props.scale, normT, 1);
+      const tph = evaluateAnyProp(tileEff.props.phase, normT, 0);
+      const tang = (evaluateAnyProp(tileEff.props.angle, normT, 0) * Math.PI) / 180;
+      const tmir = evaluateAnyProp(tileEff.props.mirror, normT, 0) > 0.5 ? 1 : 0;
+      const tvert = evaluateAnyProp(tileEff.props.vertoffs, normT, 0) > 0.5 ? 2 : 0;
+      tileParams = [tsc, tph, tang, tmir + tvert];
+    }
+
     gl.useProgram(this.layerProg);
     gl.uniformMatrix3fv(gl.getUniformLocation(this.layerProg, "uMatrix"), false, finalMat);
+    gl.uniformMatrix3fv(gl.getUniformLocation(this.layerProg, "uInvMatrix"), false, mat3Invert(finalMat));
     gl.uniform2f(gl.getUniformLocation(this.layerProg, "uResolution"), resW, resH);
     gl.uniform1i(gl.getUniformLocation(this.layerProg, "uUseTex"), tex ? 1 : 0);
     gl.uniform4f(gl.getUniformLocation(this.layerProg, "uColor"), color[0], color[1], color[2], color[3]);
@@ -802,6 +911,9 @@ export class AmWebGLRenderer {
     gl.uniform1i(gl.getUniformLocation(this.layerProg, "uShapeKind"), shapeKind);
     gl.uniform1f(gl.getUniformLocation(this.layerProg, "uRoundness"), roundness);
     gl.uniform2f(gl.getUniformLocation(this.layerProg, "uSize"), w, h);
+    gl.uniform4f(gl.getUniformLocation(this.layerProg, "uUvRect"), uvRect[0], uvRect[1], uvRect[2], uvRect[3]);
+    gl.uniform1i(gl.getUniformLocation(this.layerProg, "uTileOn"), tileOn);
+    gl.uniform4f(gl.getUniformLocation(this.layerProg, "uTileParams"), tileParams[0], tileParams[1], tileParams[2], tileParams[3]);
 
     if (tex) {
       gl.activeTexture(gl.TEXTURE0);
@@ -815,12 +927,12 @@ export class AmWebGLRenderer {
 
   private isShaderEffect(id: string): boolean {
     return (
-      id === "com.alightcreative.effects.tile" ||
       id === "com.alightcreative.effects.wavewarp2" ||
       id === "com.alightcreative.effects.circularripple2" ||
       id === "com.alightcreative.effects.randomdisplace" ||
       id === "com.alightcreative.effects.mirror" ||
       id === "com.alightcreative.effects.gaussianblur" ||
+      id === "com.alightcreative.effects.dblur" ||
       id === "com.alightcreative.effects.motionblur4" ||
       id === "com.alightcreative.effects.motionblur3" ||
       id === "com.alightcreative.effects.motionblur2" ||
@@ -904,6 +1016,14 @@ export class AmWebGLRenderer {
         // Copy back so result sits in dst
         this.runEffectPass(0, [0, 0, 0, 0], src, dst);
         return true;
+      }
+      case "com.alightcreative.effects.dblur": {
+        const str = evaluateAnyProp(eff.props.strength, normT, 0);
+        if (str <= 0.001) return false;
+        const ang = (evaluateAnyProp(eff.props.angle, normT, 0) * Math.PI) / 180;
+        effectCode = 6;
+        p0 = [Math.cos(ang), Math.sin(ang), str * 24, 0];
+        break;
       }
       case "com.alightcreative.effects.motionblur4":
       case "com.alightcreative.effects.motionblur3":
@@ -1008,22 +1128,65 @@ export class AmWebGLRenderer {
     if (cached) return cached;
 
     const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = 256;
+    canvas.width = 720;
+    canvas.height = 1280;
     const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#1b2420";
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = "#05faa8";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(8, 8, 240, 240);
-    ctx.fillStyle = "rgba(5, 250, 168, 0.16)";
-    ctx.fillRect(24, 24, 208, 208);
+
+    // Rich default preview scene (sky, sun glow, stylized silhouette, crisp geometric accents)
+    const idx = Number(slotId.replace(/\D+/g, "")) || 1;
+    const hues = [160, 205, 280, 330, 35];
+    const h0 = hues[(idx - 1) % hues.length];
+    const h1 = (h0 + 55) % 360;
+
+    const bg = ctx.createLinearGradient(0, 0, 720, 1280);
+    bg.addColorStop(0, `hsl(${h0}, 65%, 28%)`);
+    bg.addColorStop(0.55, `hsl(${h1}, 70%, 18%)`);
+    bg.addColorStop(1, "#0b0e14");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 720, 1280);
+
+    // Glowing orb
+    const orb = ctx.createRadialGradient(360, 440, 20, 360, 440, 320);
+    orb.addColorStop(0, `hsla(${h0}, 95%, 72%, 0.95)`);
+    orb.addColorStop(0.45, `hsla(${h1}, 90%, 55%, 0.35)`);
+    orb.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = orb;
+    ctx.fillRect(0, 0, 720, 1280);
+
+    // Diagonal grid lines so tile/wave/blur/rgbsep are immediately visible
+    ctx.strokeStyle = "rgba(255,255,255,0.12)";
+    ctx.lineWidth = 2;
+    for (let y = 80; y < 1280; y += 120) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(720, y);
+      ctx.stroke();
+    }
+
+    // Mountain / skyline silhouette
+    ctx.fillStyle = "rgba(10, 14, 20, 0.82)";
+    ctx.beginPath();
+    ctx.moveTo(0, 980);
+    ctx.lineTo(180, 760);
+    ctx.lineTo(360, 880);
+    ctx.lineTo(540, 690);
+    ctx.lineTo(720, 910);
+    ctx.lineTo(720, 1280);
+    ctx.lineTo(0, 1280);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle slot badge
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(28, 28, 170, 52);
+    ctx.strokeStyle = `hsl(${h0}, 90%, 62%)`;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(28, 28, 170, 52);
     ctx.fillStyle = "#f2f2f3";
-    ctx.font = "700 28px system-ui, sans-serif";
+    ctx.font = "700 26px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const num = slotId.replace(/^slot-/, "#");
-    ctx.fillText(`Slot ${num}`, 128, 128);
+    ctx.fillText(`Slot #${idx}`, 113, 54);
 
     const gl = this.gl;
     const tex = gl.createTexture()!;

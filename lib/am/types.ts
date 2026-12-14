@@ -149,6 +149,7 @@ export const SUPPORTED_EFFECT_IDS = new Set<string>([
   "com.alightcreative.effects.swing2",
   "com.alightcreative.effects.swing",
   "com.alightcreative.effects.gaussianblur",
+  "com.alightcreative.effects.dblur",
   "com.alightcreative.effects.sharpen",
   "com.alightcreative.effects.fade",
   "com.alightcreative.effects.circularripple2",

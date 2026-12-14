@@ -63,7 +63,7 @@ export function evaluateNumberProp(prop: AmAnimatedProp<number>, normT: number):
     const b = kfs[i + 1];
     if (normT >= a.t && normT <= b.t) {
       const span = b.t - a.t;
-      const u = span <= 1e-6 ? 1 : applyEasing((normT - a.t) / span, a.e);
+      const u = span <= 1e-6 ? 1 : applyEasing((normT - a.t) / span, b.e ?? a.e);
       const va = Number(a.v) || 0;
       const vb = Number(b.v) || 0;
       return va + (vb - va) * u;
@@ -83,7 +83,7 @@ export function evaluateVecProp(prop: AmAnimatedProp<number[]>, normT: number): 
     const b = kfs[i + 1];
     if (normT >= a.t && normT <= b.t) {
       const span = b.t - a.t;
-      const u = span <= 1e-6 ? 1 : applyEasing((normT - a.t) / span, a.e);
+      const u = span <= 1e-6 ? 1 : applyEasing((normT - a.t) / span, b.e ?? a.e);
       const len = Math.max(a.v.length, b.v.length);
       const out = new Array<number>(len);
       for (let j = 0; j < len; j++) {
