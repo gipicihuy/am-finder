@@ -56,6 +56,27 @@ export function applyEasing(rawT: number, easingSpec?: string): number {
     const f = Number.isFinite(freq) && freq > 0 ? freq : 1;
     return 0.5 - 0.5 * Math.cos(t * Math.PI * 2 * f);
   }
+  if (kind === "bounce") {
+    const n1 = 7.5625;
+    const d1 = 2.75;
+    if (t < 1 / d1) return n1 * t * t;
+    if (t < 2 / d1) {
+      const u = t - 1.5 / d1;
+      return n1 * u * u + 0.75;
+    }
+    if (t < 2.5 / d1) {
+      const u = t - 2.25 / d1;
+      return n1 * u * u + 0.9375;
+    }
+    const u = t - 2.625 / d1;
+    return n1 * u * u + 0.984375;
+  }
+  if (kind === "stair") {
+    const stepsRaw = Number(parts[1]);
+    const steps = Number.isFinite(stepsRaw) && stepsRaw >= 1 ? Math.floor(stepsRaw) : 4;
+    if (t >= 1) return 1;
+    return Math.floor(t * steps) / steps;
+  }
   return t;
 }
 
@@ -77,6 +98,35 @@ export function evaluateNumberProp(prop: AmAnimatedProp<number>, normT: number):
     }
   }
   return Number(prop.value) || 0;
+}
+
+/**
+ * Integrates an Hz/RPM property from t=0 to tSec (matching Alight Motion's
+ * accumulated phase boundary for oscillate/swing/pulsate/shake/spin).
+ */
+export function integrateNumberProp(
+  prop: AmAnimatedProp<number> | undefined,
+  tMs: number,
+  layerStartMs: number,
+  layerEndMs: number,
+  fallback: number,
+): number {
+  const tSec = Math.max(0, tMs / 1000);
+  if (!prop) return fallback * tSec;
+  if (!prop.keyframes || prop.keyframes.length === 0) {
+    const v = Number(prop.value);
+    return (Number.isFinite(v) ? v : fallback) * tSec;
+  }
+  const dur = Math.max(1, layerEndMs - layerStartMs);
+  const steps = 48;
+  const dt = tSec / steps;
+  let sum = 0;
+  for (let i = 0; i < steps; i++) {
+    const midMs = (i + 0.5) * dt * 1000;
+    const normT = (midMs - layerStartMs) / dur;
+    sum += evaluateNumberProp(prop, normT) * dt;
+  }
+  return sum;
 }
 
 export function evaluateVecProp(prop: AmAnimatedProp<number[]>, normT: number): number[] {

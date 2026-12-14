@@ -1,4 +1,4 @@
-import { evaluateAnyProp, evaluateNumberProp, evaluateVecProp } from "./easing";
+import { evaluateAnyProp, evaluateNumberProp, evaluateVecProp, integrateNumberProp } from "./easing";
 import { simplexNoise3 } from "./noise";
 import type {
   AmBlendMode,
@@ -1176,32 +1176,31 @@ export class AmWebGLRenderer {
       for (const eff of layer.effects) {
         if (eff.hidden) continue;
         if (eff.id === "com.alightcreative.effects.oscillate3") {
-          const freq = evaluateAnyProp(eff.props.freq, normT, 2);
+          const freqAccum = integrateNumberProp(eff.props.freq as never, tMs, layer.startTime, layer.endTime, 2);
           const mag = evaluateAnyProp(eff.props.mag, normT, 25);
           const angle = (evaluateAnyProp(eff.props.angle, normT, 45) * Math.PI) / 180;
           const phase = evaluateAnyProp(eff.props.phase, normT, 0);
           const waveType = evaluateAnyProp(eff.props.type, normT, 0);
           const dx = Math.sin((90 * Math.PI) / 180 - angle);
           const dy = Math.cos((90 * Math.PI) / 180 - angle);
-          const arg = freq * 2 + phase * 2;
+          const arg = freqAccum * 2 + phase * 2;
           const wave = waveType >= 0.5 ? triangle(arg / 2 + phase) : Math.sin(arg * Math.PI);
           tx += dx * mag * wave;
           ty += dy * mag * wave;
         } else if (eff.id === "com.alightcreative.effects.oscillate") {
-          const freq = evaluateAnyProp(eff.props.freq, normT, 1);
+          const freqAccum = integrateNumberProp(eff.props.freq as never, tMs, layer.startTime, layer.endTime, 1);
           const mag = evaluateAnyProp(eff.props.mag, normT, 0);
           const angle = (evaluateAnyProp(eff.props.angle, normT, 0) * Math.PI) / 180;
           const waveType = evaluateAnyProp(eff.props.type, normT, 0);
-          const t = normT * (dur / 1000) * freq;
-          const wave = waveType >= 0.5 ? triangle(t / 2) : Math.sin(t * Math.PI);
+          const wave = waveType >= 0.5 ? triangle(freqAccum / 2) : Math.sin(freqAccum * Math.PI);
           tx += Math.sin(angle) * mag * wave;
           ty += Math.cos(angle) * mag * wave;
         } else if (eff.id === "com.alightcreative.effects.shake2") {
           const mag = evaluateAnyProp(eff.props.mag, normT, 50);
-          const freq = evaluateAnyProp(eff.props.freq, normT, 2);
+          const freqAccum = integrateNumberProp(eff.props.freq as never, tMs, layer.startTime, layer.endTime, 2);
           const angle = (evaluateAnyProp(eff.props.angle, normT, 45) * Math.PI) / 180;
           const seed = evaluateAnyProp(eff.props.seed, normT, 0);
-          const evolution = evaluateAnyProp(eff.props.evolution, normT, 0) + freq;
+          const evolution = evaluateAnyProp(eff.props.evolution, normT, 0) + freqAccum;
           const slack = evaluateAnyProp(eff.props.slack, normT, 0.25);
           const zshake = evaluateAnyProp(eff.props.zshake, normT, 0);
           const dx = simplexNoise3(evolution, seed * 49235.319798, 0) * mag;
@@ -1215,19 +1214,19 @@ export class AmWebGLRenderer {
         } else if (eff.id === "com.alightcreative.effects.swing2") {
           const a1 = evaluateAnyProp(eff.props.a1, normT, -30);
           const a2 = evaluateAnyProp(eff.props.a2, normT, 30);
-          const freq = evaluateAnyProp(eff.props.freq, normT, 2);
+          const freqAccum = integrateNumberProp(eff.props.freq as never, tMs, layer.startTime, layer.endTime, 2);
           const phase = evaluateAnyProp(eff.props.phase, normT, 0);
           const waveType = evaluateAnyProp(eff.props.type, normT, 0);
-          const arg = freq + phase;
+          const arg = freqAccum + phase;
           const m = waveType >= 0.5 ? triangle(arg / 2) : Math.sin(arg * Math.PI);
           rot += (a2 - a1) * ((m + 1) / 2) + a1;
         } else if (eff.id === "com.alightcreative.effects.swing") {
           const a1 = evaluateAnyProp(eff.props.a1, normT, -30);
           const a2 = evaluateAnyProp(eff.props.a2, normT, 30);
-          const freq = evaluateAnyProp(eff.props.freq, normT, 2);
+          const freqAccum = integrateNumberProp(eff.props.freq as never, tMs, layer.startTime, layer.endTime, 2);
           const phase = evaluateAnyProp(eff.props.phase, normT, 0);
           const waveType = evaluateAnyProp(eff.props.type, normT, 0);
-          const arg = normT * (dur / 1000) * freq + phase;
+          const arg = freqAccum + phase;
           const m = waveType >= 0.5 ? triangle(arg / 2) : Math.sin(arg * Math.PI);
           rot += (a2 - a1) * ((m + 1) / 2) + a1;
         } else if (eff.id === "com.alightcreative.effects.transform") {
@@ -1257,17 +1256,17 @@ export class AmWebGLRenderer {
         } else if (eff.id === "com.alightcreative.effects.pulsate2") {
           const minS = evaluateAnyProp(eff.props.minsize, normT, 0.9);
           const maxS = evaluateAnyProp(eff.props.maxsize, normT, 1.1);
-          const freq = evaluateAnyProp(eff.props.freq, normT, 2);
+          const freqAccum = integrateNumberProp(eff.props.freq as never, tMs, layer.startTime, layer.endTime, 2);
           const phase = evaluateAnyProp(eff.props.phase, normT, 0);
           const waveType = evaluateAnyProp(eff.props.type, normT, 0);
-          const arg = freq + phase;
+          const arg = freqAccum + phase;
           const m = waveType >= 0.5 ? triangle(arg / 2) : Math.sin(arg * Math.PI);
           const ps = (maxS - minS) * ((m + 1) / 2) + minS;
           sx *= ps;
           sy *= ps;
         } else if (eff.id === "com.alightcreative.effects.spin") {
-          const rpm = evaluateAnyProp(eff.props.rpm, normT, 0);
-          rot += rpm * 6.0 * tSec;
+          const rpmAccum = integrateNumberProp(eff.props.rpm as never, tMs, layer.startTime, layer.endTime, 0);
+          rot += rpmAccum * 6.0;
         } else if (eff.id === "com.alightcreative.effects.randomdisplace") {
           const mag = evaluateAnyProp(eff.props.mag, normT, 50);
           const evo = evaluateAnyProp(eff.props.evolution, normT, 0);
@@ -1477,6 +1476,8 @@ export class AmWebGLRenderer {
       this.renderSceneToFbo(em.scene, localTime, fbo);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboLayerA.fbo);
       gl.viewport(0, 0, this.fboLayerA.width, this.fboLayerA.height);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
       tex = fbo.tex;
       w = em.scene.width;
       h = em.scene.height;
