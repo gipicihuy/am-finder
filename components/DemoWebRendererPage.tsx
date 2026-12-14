@@ -153,7 +153,13 @@ export function DemoWebRendererPage() {
 
     const previewW = Math.min(720, project.scene.width);
     const previewH = Math.round((previewW / project.scene.width) * project.scene.height);
-    const renderer = new AmWebGLRenderer(canvasRef.current, previewW, previewH);
+    let renderer: AmWebGLRenderer;
+    try {
+      renderer = new AmWebGLRenderer(canvasRef.current, previewW, previewH);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : wr.loadError);
+      return;
+    }
     rendererRef.current = renderer;
 
     const audioMixer = new AmAudioMixer();

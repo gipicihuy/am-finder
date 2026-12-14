@@ -62,6 +62,7 @@ void main() {
 
 const LAYER_FS = `#version 300 es
 precision highp float;
+precision highp int;
 in vec2 vUv;
 in vec2 vWorld;
 uniform sampler2D uTex;
@@ -133,6 +134,7 @@ void main() {
 
 const COMPOSITE_FS = `#version 300 es
 precision highp float;
+precision highp int;
 in vec2 vUv;
 uniform sampler2D uDst;
 uniform sampler2D uSrc;
@@ -184,6 +186,7 @@ void main() {
 
 const EFFECT_FS = `#version 300 es
 precision highp float;
+precision highp int;
 in vec2 vUv;
 uniform sampler2D uTex;
 uniform vec2 uTexel;
