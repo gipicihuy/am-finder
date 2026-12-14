@@ -1272,13 +1272,13 @@ export function PresetFeed({
 
       {saveToast ? (
         <div className="feed-toast" role="status" aria-live="polite" key={saveToast.id}>
-          <svg className={saveToast.saved ? "feed-toast-check" : "feed-toast-check is-removed"} width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <svg className={saveToast.saved ? "feed-toast-check" : "feed-toast-check is-removed"} width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <circle className="feed-toast-ring" cx="12" cy="12" r="10" />
             <path className="feed-toast-tick" d={saveToast.saved ? "m7.5 12.5 3 3 6-6.5" : "m8 8 8 8m0-8-8 8"} />
           </svg>
           <span>
             {format(saveToast.saved ? ui.search.saveToast : ui.search.unsaveToast, {
-              place: `${ui.history.title} › ${ui.history.savedTab}`,
+              place: ui.history.title,
             })}
           </span>
         </div>
