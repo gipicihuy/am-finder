@@ -11,8 +11,37 @@ export const dynamic = "force-dynamic";
 
 const MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 20_000;
+const PRESET_CACHE_TTL_MS = 15 * 60_000;
+const PRESET_CACHE_MAX = 20;
 const UA =
   "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+
+type ResolvedPresetData = {
+  xml: string;
+  assets: Record<string, { mime: string; dataUrl: string }>;
+  sourceType: "5mb" | "xml";
+};
+
+const presetCache = new Map<string, { exp: number; data: ResolvedPresetData }>();
+const presetInFlight = new Map<string, Promise<ResolvedPresetData>>();
+
+function getCachedPreset(key: string): ResolvedPresetData | null {
+  const entry = presetCache.get(key);
+  if (!entry) return null;
+  if (entry.exp < Date.now()) {
+    presetCache.delete(key);
+    return null;
+  }
+  return entry.data;
+}
+
+function setCachedPreset(key: string, data: ResolvedPresetData) {
+  if (presetCache.size >= PRESET_CACHE_MAX) {
+    const firstKey = presetCache.keys().next().value;
+    if (firstKey) presetCache.delete(firstKey);
+  }
+  presetCache.set(key, { exp: Date.now() + PRESET_CACHE_TTL_MS, data });
+}
 
 function isAllowedPresetHost(rawUrl: string): boolean {
   try {
@@ -217,12 +246,25 @@ export async function GET(request: Request) {
   }
 
   try {
-    const isAmShare =
-      /alight\.link|alight\.page\.link|alightcreative\.com\/am\/share/i.test(rawUrl) ||
-      hintType === "5mb";
-    const data = isAmShare && /alight/i.test(rawUrl)
-      ? await resolveAmShare(rawUrl)
-      : await resolveXmlOrArchive(rawUrl);
+    const cacheKey = `${hintType}:${rawUrl}`;
+    let data = getCachedPreset(cacheKey);
+    if (!data) {
+      let pending = presetInFlight.get(cacheKey);
+      if (!pending) {
+        const isAmShare =
+          /alight\.link|alight\.page\.link|alightcreative\.com\/am\/share/i.test(rawUrl) ||
+          hintType === "5mb";
+        pending = (isAmShare && /alight/i.test(rawUrl)
+          ? resolveAmShare(rawUrl)
+          : resolveXmlOrArchive(rawUrl)
+        ).finally(() => {
+          presetInFlight.delete(cacheKey);
+        });
+        presetInFlight.set(cacheKey, pending);
+      }
+      data = await pending;
+      setCachedPreset(cacheKey, data);
+    }
 
     return Response.json(
       { ok: true, ...data },
