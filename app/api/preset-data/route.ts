@@ -1,0 +1,230 @@
+import { guardRequest, poisonResponse } from "../../../lib/anti-scrape";
+import { apiText } from "../../../lib/api-text";
+import { isBlocked, recordBlockedHit } from "../../../lib/blocklist";
+import { clientIp } from "../../../lib/ip";
+import { getLocale } from "../../../lib/locale-server";
+import { limitByIp, tooManyRequests } from "../../../lib/rate-limit";
+import { parseZipEntries } from "../../../lib/am/zip-reader";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024;
+const FETCH_TIMEOUT_MS = 20_000;
+const UA =
+  "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+
+function isAllowedPresetHost(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+    const host = u.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host.startsWith("10.") ||
+      host.startsWith("192.168.") ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      host.endsWith(".local")
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function fetchBufferWithLimit(url: string): Promise<{ buf: Buffer; finalUrl: string; contentType: string }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      redirect: "follow",
+      headers: { "User-Agent": UA },
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const contentLength = Number(res.headers.get("content-length") || 0);
+    if (contentLength > MAX_DOWNLOAD_BYTES) {
+      throw new Error("Preset file too large");
+    }
+    const arr = await res.arrayBuffer();
+    if (arr.byteLength > MAX_DOWNLOAD_BYTES) {
+      throw new Error("Preset file too large");
+    }
+    return {
+      buf: Buffer.from(arr),
+      finalUrl: res.url || url,
+      contentType: res.headers.get("content-type") || "",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function mimeFromFilename(name: string): string {
+  const lower = name.toLowerCase();
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".gif")) return "image/gif";
+  if (lower.endsWith(".mp3")) return "audio/mpeg";
+  if (lower.endsWith(".m4a") || lower.endsWith(".aac")) return "audio/mp4";
+  if (lower.endsWith(".wav")) return "audio/wav";
+  if (lower.endsWith(".ogg")) return "audio/ogg";
+  if (lower.endsWith(".mp4") || lower.endsWith(".mov")) return "video/mp4";
+  return "application/octet-stream";
+}
+
+function extractPackageFromZip(buf: Buffer): {
+  xml: string;
+  assets: Record<string, { mime: string; dataUrl: string }>;
+} {
+  const entries = parseZipEntries(buf);
+  let xml = "";
+  const assets: Record<string, { mime: string; dataUrl: string }> = {};
+
+  for (const entry of entries) {
+    const base = entry.name.split("/").pop() || entry.name;
+    if (base.toLowerCase().endsWith(".xml") && !xml) {
+      const text = entry.data.toString("utf8");
+      if (text.includes("<scene")) {
+        xml = text;
+        continue;
+      }
+    }
+    if (base === "manifest.txt" || base.endsWith(".xml")) continue;
+    const mime = mimeFromFilename(base);
+    if (mime !== "application/octet-stream") {
+      assets[base] = {
+        mime,
+        dataUrl: `data:${mime};base64,${entry.data.toString("base64")}`,
+      };
+    }
+  }
+  if (!xml) {
+    throw new Error("No Alight Motion scene XML found inside archive");
+  }
+  return { xml, assets };
+}
+
+async function resolveAmShare(url: string) {
+  let finalUrl = url;
+  if (!/\/am\/share\/u\/[^/]+\/p\/[^/?#]+/.test(url)) {
+    const head = await fetchBufferWithLimit(url);
+    finalUrl = head.finalUrl;
+  }
+  const m = finalUrl.match(/\/am\/share\/u\/([^/]+)\/p\/([^/?#]+)/);
+  if (!m) {
+    throw new Error("Unsupported Alight Motion share link");
+  }
+  const [, uid, pid] = m;
+  const zipUrl = `https://firebasestorage.googleapis.com/v0/b/alight-creative.appspot.com/o/share%2Fu%2F${encodeURIComponent(uid)}%2Fp%2F${encodeURIComponent(pid)}%2Fprojectfiles.zip?alt=media`;
+  const { buf } = await fetchBufferWithLimit(zipUrl);
+  return { ...extractPackageFromZip(buf), sourceType: "5mb" as const };
+}
+
+async function resolveXmlOrArchive(url: string) {
+  let targetUrl = url;
+  const driveMatch = url.match(/(?:drive\.google\.com\/file\/d\/|[?&]id=)([a-zA-Z0-9_-]{20,})/);
+  if (driveMatch) {
+    const fileId = driveMatch[1];
+    targetUrl = `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`;
+    const first = await fetchBufferWithLimit(targetUrl);
+    const headText = first.buf.subarray(0, 4096).toString("utf8");
+    if (headText.includes("<scene")) {
+      return { xml: first.buf.toString("utf8"), assets: {}, sourceType: "xml" as const };
+    }
+    if (first.buf[0] === 0x50 && first.buf[1] === 0x4b) {
+      return { ...extractPackageFromZip(first.buf), sourceType: "xml" as const };
+    }
+    const uuidMatch = headText.match(/name="uuid"\s+value="([^"]+)"/i) ||
+      first.buf.toString("utf8").match(/name="uuid"\s+value="([^"]+)"/i);
+    if (uuidMatch) {
+      const confirmUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t&uuid=${encodeURIComponent(uuidMatch[1])}`;
+      const second = await fetchBufferWithLimit(confirmUrl);
+      if (second.buf[0] === 0x50 && second.buf[1] === 0x4b) {
+        return { ...extractPackageFromZip(second.buf), sourceType: "xml" as const };
+      }
+      const secondText = second.buf.toString("utf8");
+      if (secondText.includes("<scene")) {
+        return { xml: secondText, assets: {}, sourceType: "xml" as const };
+      }
+    }
+    throw new Error("Google Drive file is not a valid Alight Motion XML or archive");
+  }
+
+  if (/mediafire\.com/i.test(url)) {
+    const page = await fetchBufferWithLimit(url);
+    const html = page.buf.toString("utf8");
+    const dlMatch = html.match(/href="(https:\/\/download\d+\.mediafire\.com\/[^"]+)"/i);
+    if (dlMatch) {
+      targetUrl = dlMatch[1];
+    }
+  }
+
+  const res = await fetchBufferWithLimit(targetUrl);
+  if (res.buf[0] === 0x50 && res.buf[1] === 0x4b) {
+    return { ...extractPackageFromZip(res.buf), sourceType: "xml" as const };
+  }
+  const text = res.buf.toString("utf8");
+  if (text.includes("<scene")) {
+    return { xml: text, assets: {}, sourceType: "xml" as const };
+  }
+  throw new Error("Downloaded file is not a valid Alight Motion preset");
+}
+
+export async function GET(request: Request) {
+  const ip = clientIp(request.headers);
+  if (isBlocked(ip)) {
+    recordBlockedHit(ip);
+    return Response.json(
+      { ok: false, error: "forbidden" },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const locale = await getLocale();
+  const guard = guardRequest(request);
+  if (!guard.ok) {
+    return Response.json(
+      { ok: false, error: guard.error },
+      { status: guard.status, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  if (guard.poison) return poisonResponse("find");
+
+  if (!guard.isInternal) {
+    const limit = limitByIp(request, "find");
+    if (!limit.ok) return tooManyRequests(limit.retryAfterSec, apiText(locale, "tooMany"));
+  }
+
+  const params = new URL(request.url).searchParams;
+  const rawUrl = (params.get("url") || "").trim();
+  const hintType = params.get("type") === "xml" ? "xml" : "5mb";
+
+  if (!rawUrl || !isAllowedPresetHost(rawUrl)) {
+    return Response.json({ ok: false, error: "Invalid preset URL" }, { status: 400 });
+  }
+
+  try {
+    const isAmShare =
+      /alight\.link|alight\.page\.link|alightcreative\.com\/am\/share/i.test(rawUrl) ||
+      hintType === "5mb";
+    const data = isAmShare && /alight/i.test(rawUrl)
+      ? await resolveAmShare(rawUrl)
+      : await resolveXmlOrArchive(rawUrl);
+
+    return Response.json(
+      { ok: true, ...data },
+      { headers: { "Cache-Control": "private, max-age=300" } },
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to load preset";
+    return Response.json({ ok: false, error: message }, { status: 422 });
+  }
+}

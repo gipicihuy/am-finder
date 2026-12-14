@@ -1,0 +1,1116 @@
+import { evaluateAnyProp, evaluateNumberProp, evaluateVecProp } from "./easing";
+import type {
+  AmBlendMode,
+  AmEffect,
+  AmEmbedSceneLayer,
+  AmLayer,
+  AmParsedProject,
+  AmScene,
+  AmShapeLayer,
+  AmTextLayer,
+} from "./types";
+
+export interface SlotMediaSource {
+  kind: "image" | "video";
+  element: HTMLImageElement | HTMLVideoElement;
+  width: number;
+  height: number;
+}
+
+interface FboTarget {
+  fbo: WebGLFramebuffer;
+  tex: WebGLTexture;
+  width: number;
+  height: number;
+}
+
+const QUAD_VS = `#version 300 es
+in vec2 aPos;
+in vec2 aUv;
+out vec2 vUv;
+void main() {
+  vUv = aUv;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}`;
+
+const LAYER_VS = `#version 300 es
+in vec2 aPos;
+in vec2 aUv;
+uniform mat3 uMatrix;
+uniform vec2 uResolution;
+out vec2 vUv;
+out vec2 vScreenUv;
+void main() {
+  vUv = aUv;
+  vec3 world = uMatrix * vec3(aPos, 1.0);
+  vec2 ndc = vec2(
+    (world.x / uResolution.x) * 2.0 - 1.0,
+    1.0 - (world.y / uResolution.y) * 2.0
+  );
+  vScreenUv = ndc * 0.5 + 0.5;
+  gl_Position = vec4(ndc, 0.0, 1.0);
+}`;
+
+const LAYER_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+in vec2 vScreenUv;
+uniform sampler2D uTex;
+uniform int uUseTex;
+uniform vec4 uColor;
+uniform float uOpacity;
+uniform int uShapeKind; // 0=rect, 1=roundrect, 2=circle
+uniform float uRoundness;
+uniform vec2 uSize;
+out vec4 outColor;
+
+void main() {
+  vec4 base = uUseTex == 1 ? texture(uTex, vUv) : uColor;
+  float alpha = base.a * uOpacity;
+  if (uShapeKind == 2) {
+    vec2 p = vUv * 2.0 - 1.0;
+    float d = length(p);
+    float aa = fwidth(d);
+    alpha *= 1.0 - smoothstep(1.0 - aa, 1.0 + aa, d);
+  } else if (uShapeKind == 1 && uRoundness > 0.0) {
+    vec2 halfSize = uSize * 0.5;
+    vec2 p = abs((vUv - 0.5) * uSize) - (halfSize - vec2(uRoundness));
+    float d = length(max(p, 0.0)) + min(max(p.x, p.y), 0.0) - uRoundness;
+    alpha *= 1.0 - smoothstep(-1.0, 1.0, d);
+  }
+  outColor = vec4(base.rgb * alpha, alpha);
+}`;
+
+const COMPOSITE_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uDst;
+uniform sampler2D uSrc;
+uniform int uBlendMode;
+out vec4 outColor;
+
+vec3 blendOverlay(vec3 b, vec3 s) {
+  return mix(2.0 * b * s, 1.0 - 2.0 * (1.0 - b) * (1.0 - s), step(0.5, b));
+}
+
+void main() {
+  vec4 dst = texture(uDst, vUv);
+  vec4 src = texture(uSrc, vUv);
+  float sa = clamp(src.a, 0.0, 1.0);
+  if (sa <= 0.0001) {
+    outColor = dst;
+    return;
+  }
+  vec3 s = src.rgb / max(sa, 0.0001);
+  vec3 d = dst.a > 0.0001 ? dst.rgb / dst.a : vec3(0.0);
+  vec3 blended = s;
+
+  if (uBlendMode == 1) { // screen
+    blended = 1.0 - (1.0 - d) * (1.0 - s);
+  } else if (uBlendMode == 2) { // linear-dodge / add
+    blended = min(d + s, 1.0);
+  } else if (uBlendMode == 3) { // multiply
+    blended = d * s;
+  } else if (uBlendMode == 4) { // overlay
+    blended = blendOverlay(d, s);
+  } else if (uBlendMode == 5) { // lighten / lighter-color
+    blended = max(d, s);
+  } else if (uBlendMode == 6) { // darken
+    blended = min(d, s);
+  } else if (uBlendMode == 7) { // subtract
+    blended = max(d - s, 0.0);
+  } else if (uBlendMode == 8) { // exclude / diff
+    blended = d + s - 2.0 * d * s;
+  }
+
+  vec3 outRgb = mix(d, blended, sa);
+  float outA = sa + dst.a * (1.0 - sa);
+  if (uBlendMode == 2) {
+    outColor = vec4(clamp(dst.rgb + src.rgb, 0.0, 1.0), clamp(dst.a + sa, 0.0, 1.0));
+  } else {
+    outColor = vec4(outRgb * outA, outA);
+  }
+}`;
+
+const EFFECT_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uTexel;
+uniform int uEffectId;
+uniform vec4 uP0;
+uniform vec4 uP1;
+out vec4 outColor;
+
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+vec3 hueShift(vec3 col, float angleRad) {
+  const vec3 k = vec3(0.57735);
+  float c = cos(angleRad);
+  return col * c + cross(k, col) * sin(angleRad) + k * dot(k, col) * (1.0 - c);
+}
+
+void main() {
+  // 1: tile (scale, phase, angleRad, mirrorFlag + 2*vertoffs)
+  if (uEffectId == 1) {
+    float sc = max(0.05, uP0.x);
+    vec2 uv = (vUv - 0.5) * sc + 0.5;
+    float ang = uP0.z;
+    if (abs(ang) > 0.0001) {
+      vec2 d = uv - 0.5;
+      float c = cos(ang), s = sin(ang);
+      uv = vec2(d.x * c - d.y * s, d.x * s + d.y * c) + 0.5;
+    }
+    uv.x += uP0.y;
+    bool mirror = uP0.w > 0.5 && uP0.w < 1.5 || uP0.w > 2.5;
+    if (mirror) {
+      vec2 fl = floor(uv);
+      uv = fract(uv);
+      if (mod(fl.x, 2.0) >= 1.0) uv.x = 1.0 - uv.x;
+      if (mod(fl.y, 2.0) >= 1.0) uv.y = 1.0 - uv.y;
+    } else {
+      uv = fract(uv);
+    }
+    outColor = texture(uTex, clamp(uv, 0.0, 1.0));
+    return;
+  }
+
+  // 2: wavewarp2 (phase, a1d, m1, m2)
+  if (uEffectId == 2) {
+    float phase = uP0.x;
+    float ang = uP0.y;
+    float freq = max(0.1, uP0.z);
+    float mag = uP0.w * 0.025;
+    vec2 dir = vec2(cos(ang), sin(ang));
+    vec2 perp = vec2(-dir.y, dir.x);
+    float coord = dot(vUv - 0.5, dir);
+    float disp = sin(coord * freq * 6.28318 + phase * 6.28318) * mag;
+    outColor = texture(uTex, clamp(vUv + perp * disp, 0.0, 1.0));
+    return;
+  }
+
+  // 3: circularripple2 (freq, strength, phase, radius)
+  if (uEffectId == 3) {
+    vec2 d = vUv - 0.5;
+    float dist = length(d);
+    float wave = sin(dist * uP0.x * 24.0 - uP0.z * 6.28318) * uP0.y * 0.03;
+    float mask = 1.0 - smoothstep(uP0.w * 0.5, uP0.w, dist);
+    vec2 uv = vUv + normalize(d + 1e-5) * wave * mask;
+    outColor = texture(uTex, clamp(uv, 0.0, 1.0));
+    return;
+  }
+
+  // 4: randomdisplace (mag, seed, evolution, scatter)
+  if (uEffectId == 4) {
+    vec2 cell = floor(vUv * mix(10.0, 80.0, uP0.w));
+    float rx = hash12(cell + vec2(uP0.y, uP0.z)) - 0.5;
+    float ry = hash12(cell + vec2(uP0.y + 19.3, uP0.z + 7.1)) - 0.5;
+    vec2 uv = vUv + vec2(rx, ry) * (uP0.x * 0.0015);
+    outColor = texture(uTex, clamp(uv, 0.0, 1.0));
+    return;
+  }
+
+  // 5: mirror (offset, angleRad, alpha, 0)
+  if (uEffectId == 5) {
+    vec2 uv = vUv;
+    if (uv.x > 0.5 + uP0.x * 0.5) uv.x = 1.0 - uv.x;
+    outColor = texture(uTex, clamp(uv, 0.0, 1.0));
+    return;
+  }
+
+  // 6: gaussianblur / motionblur (dx, dy, radius, 0)
+  if (uEffectId == 6) {
+    vec2 stepUv = uP0.xy * uTexel * max(0.5, uP0.z);
+    vec4 sum = texture(uTex, vUv) * 0.227027;
+    sum += texture(uTex, clamp(vUv + stepUv * 1.3846, 0.0, 1.0)) * 0.316216;
+    sum += texture(uTex, clamp(vUv - stepUv * 1.3846, 0.0, 1.0)) * 0.316216;
+    sum += texture(uTex, clamp(vUv + stepUv * 3.2307, 0.0, 1.0)) * 0.070270;
+    sum += texture(uTex, clamp(vUv - stepUv * 3.2307, 0.0, 1.0)) * 0.070270;
+    outColor = sum;
+    return;
+  }
+
+  // 7: sharpen (strength, radius, 0, 0)
+  if (uEffectId == 7) {
+    vec2 d = uTexel * max(1.0, uP0.y);
+    vec4 c = texture(uTex, vUv);
+    vec4 blur = (
+      texture(uTex, vUv + vec2(d.x, 0.0)) +
+      texture(uTex, vUv - vec2(d.x, 0.0)) +
+      texture(uTex, vUv + vec2(0.0, d.y)) +
+      texture(uTex, vUv - vec2(0.0, d.y))
+    ) * 0.25;
+    vec3 sharp = c.rgb + (c.rgb - blur.rgb) * uP0.x * 1.5;
+    outColor = vec4(clamp(sharp, 0.0, 1.0), c.a);
+    return;
+  }
+
+  // 8: rgbsep (strength, angleRad, 0, 0)
+  if (uEffectId == 8) {
+    vec2 off = vec2(cos(uP0.y), sin(uP0.y)) * (uP0.x * 0.015);
+    float r = texture(uTex, clamp(vUv + off, 0.0, 1.0)).r;
+    vec4 g = texture(uTex, vUv);
+    float b = texture(uTex, clamp(vUv - off, 0.0, 1.0)).b;
+    outColor = vec4(r, g.g, b, g.a);
+    return;
+  }
+
+  // 9: exposure (exposure, gamma, offset, 0)
+  if (uEffectId == 9) {
+    vec4 c = texture(uTex, vUv);
+    vec3 rgb = c.a > 0.001 ? c.rgb / c.a : c.rgb;
+    rgb = rgb * pow(2.0, uP0.x) + vec3(uP0.z);
+    rgb = pow(max(rgb, 0.0), vec3(1.0 / max(0.05, uP0.y)));
+    rgb = clamp(rgb, 0.0, 1.0);
+    outColor = vec4(rgb * c.a, c.a);
+    return;
+  }
+
+  // 10: satvib (saturation, vib, 0, 0)
+  if (uEffectId == 10) {
+    vec4 c = texture(uTex, vUv);
+    vec3 rgb = c.a > 0.001 ? c.rgb / c.a : c.rgb;
+    float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    float satFactor = clamp(1.0 + uP0.x, 0.0, 2.5);
+    rgb = mix(vec3(luma), rgb, satFactor);
+    float mx = max(rgb.r, max(rgb.g, rgb.b));
+    float avg = (rgb.r + rgb.g + rgb.b) / 3.0;
+    float amt = (mx - avg) * (-uP0.y * 0.5);
+    rgb = mix(rgb, vec3(mx), amt);
+    outColor = vec4(clamp(rgb, 0.0, 1.0) * c.a, c.a);
+    return;
+  }
+
+  // 11: brightcont2 (brightness, contrast, 0, 0)
+  if (uEffectId == 11) {
+    vec4 c = texture(uTex, vUv);
+    vec3 rgb = c.a > 0.001 ? c.rgb / c.a : c.rgb;
+    rgb = (rgb - 0.5) * (1.0 + uP0.y) + 0.5 + uP0.x;
+    outColor = vec4(clamp(rgb, 0.0, 1.0) * c.a, c.a);
+    return;
+  }
+
+  // 12: hueshift (hueDeg, 0, 0, 0)
+  if (uEffectId == 12) {
+    vec4 c = texture(uTex, vUv);
+    vec3 rgb = c.a > 0.001 ? c.rgb / c.a : c.rgb;
+    rgb = clamp(hueShift(rgb, radians(uP0.x)), 0.0, 1.0);
+    outColor = vec4(rgb * c.a, c.a);
+    return;
+  }
+
+  // 13: vignette (scale, strength, feather, roundness)
+  if (uEffectId == 13) {
+    vec4 c = texture(uTex, vUv);
+    vec2 d = (vUv - 0.5) / max(0.2, uP0.x);
+    float dist = length(d) * 1.4142;
+    float vig = smoothstep(0.6, 0.6 + max(0.05, uP0.z), dist);
+    c.rgb *= mix(1.0, 1.0 - clamp(uP0.y, 0.0, 1.0), vig);
+    outColor = c;
+    return;
+  }
+
+  // 14: wipe2 (start, end, angleRad, feather)
+  if (uEffectId == 14) {
+    vec4 c = texture(uTex, vUv);
+    vec2 dir = vec2(cos(uP0.z), sin(uP0.z));
+    float proj = dot(vUv - 0.5, dir) + 0.5;
+    float f = max(0.002, uP0.w * 0.01);
+    float m = smoothstep(uP0.x - f, uP0.x + f, proj) * (1.0 - smoothstep(uP0.y - f, uP0.y + f, proj));
+    outColor = c * m;
+    return;
+  }
+
+  outColor = texture(uTex, vUv);
+}`;
+
+function mat3Identity(): number[] {
+  return [1, 0, 0, 0, 1, 0, 0, 0, 1];
+}
+
+function mat3Mul(a: number[], b: number[]): number[] {
+  return [
+    a[0] * b[0] + a[3] * b[1] + a[6] * b[2],
+    a[1] * b[0] + a[4] * b[1] + a[7] * b[2],
+    a[2] * b[0] + a[5] * b[1] + a[8] * b[2],
+    a[0] * b[3] + a[3] * b[4] + a[6] * b[5],
+    a[1] * b[3] + a[4] * b[4] + a[7] * b[5],
+    a[2] * b[3] + a[5] * b[4] + a[8] * b[5],
+    a[0] * b[6] + a[3] * b[7] + a[6] * b[8],
+    a[1] * b[6] + a[4] * b[7] + a[7] * b[8],
+    a[2] * b[6] + a[5] * b[7] + a[8] * b[8],
+  ];
+}
+
+function mat3Transform(
+  tx: number,
+  ty: number,
+  rotDeg: number,
+  sx: number,
+  sy: number,
+  px: number,
+  py: number,
+): number[] {
+  const rad = (rotDeg * Math.PI) / 180;
+  const c = Math.cos(rad);
+  const s = Math.sin(rad);
+  const tToCenter = [1, 0, 0, 0, 1, 0, tx, ty, 1];
+  const rot = [c, s, 0, -s, c, 0, 0, 0, 1];
+  const scale = [sx, 0, 0, 0, sy, 0, 0, 0, 1];
+  const pivotShift = [1, 0, 0, 0, 1, 0, -px, -py, 1];
+  return mat3Mul(tToCenter, mat3Mul(rot, mat3Mul(scale, pivotShift)));
+}
+
+function blendModeToInt(mode: AmBlendMode): number {
+  switch (mode) {
+    case "screen":
+      return 1;
+    case "linear-dodge":
+    case "color-dodge":
+      return 2;
+    case "multiply":
+    case "linear-burn":
+      return 3;
+    case "overlay":
+    case "soft-light":
+      return 4;
+    case "lighten":
+    case "lighter-color":
+      return 5;
+    case "darken":
+    case "darker-color":
+      return 6;
+    case "subtract":
+      return 7;
+    case "exclude":
+    case "diff":
+      return 8;
+    default:
+      return 0;
+  }
+}
+
+export class AmWebGLRenderer {
+  private gl: WebGL2RenderingContext;
+  private width: number;
+  private height: number;
+  private quadVao: WebGLVertexArrayObject;
+  private quadBuf: WebGLBuffer;
+  private layerProg: WebGLProgram;
+  private compositeProg: WebGLProgram;
+  private effectProg: WebGLProgram;
+  private fboScene: FboTarget;
+  private fboLayerA: FboTarget;
+  private fboLayerB: FboTarget;
+  private fboComposite: FboTarget;
+  private slotTextures = new Map<string, { tex: WebGLTexture; src: SlotMediaSource }>();
+  private textTextures = new Map<string, { tex: WebGLTexture; width: number; height: number }>();
+  private embedFbos = new Map<string, FboTarget>();
+  private disposed = false;
+
+  constructor(canvas: HTMLCanvasElement, width: number, height: number) {
+    this.width = width;
+    this.height = height;
+    canvas.width = width;
+    canvas.height = height;
+
+    const gl = canvas.getContext("webgl2", {
+      alpha: false,
+      antialias: true,
+      premultipliedAlpha: true,
+      preserveDrawingBuffer: true,
+    });
+    if (!gl) {
+      throw new Error("WebGL2 tidak tersedia di browser ini");
+    }
+    this.gl = gl;
+
+    this.layerProg = this.compileProgram(LAYER_VS, LAYER_FS);
+    this.compositeProg = this.compileProgram(QUAD_VS, COMPOSITE_FS);
+    this.effectProg = this.compileProgram(QUAD_VS, EFFECT_FS);
+
+    this.quadVao = gl.createVertexArray()!;
+    this.quadBuf = gl.createBuffer()!;
+    gl.bindVertexArray(this.quadVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 0, 0, 1, -1, 1, 0, -1, 1, 0, 1, 1, 1, 1, 1]),
+      gl.STATIC_DRAW,
+    );
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 16, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 16, 8);
+    gl.bindVertexArray(null);
+
+    this.fboScene = this.createFbo(width, height);
+    this.fboLayerA = this.createFbo(width, height);
+    this.fboLayerB = this.createFbo(width, height);
+    this.fboComposite = this.createFbo(width, height);
+  }
+
+  public resize(width: number, height: number) {
+    if (this.disposed) return;
+    if (this.width === width && this.height === height) return;
+    this.width = width;
+    this.height = height;
+    const gl = this.gl;
+    gl.canvas.width = width;
+    gl.canvas.height = height;
+    this.deleteFbo(this.fboScene);
+    this.deleteFbo(this.fboLayerA);
+    this.deleteFbo(this.fboLayerB);
+    this.deleteFbo(this.fboComposite);
+    this.fboScene = this.createFbo(width, height);
+    this.fboLayerA = this.createFbo(width, height);
+    this.fboLayerB = this.createFbo(width, height);
+    this.fboComposite = this.createFbo(width, height);
+  }
+
+  public setSlotMedia(slotId: string, src: SlotMediaSource) {
+    if (this.disposed) return;
+    const gl = this.gl;
+    const existing = this.slotTextures.get(slotId);
+    if (existing) gl.deleteTexture(existing.tex);
+
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src.element);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+    this.slotTextures.set(slotId, { tex, src });
+  }
+
+  public async seekVideos(timeMs: number): Promise<void> {
+    const targetSec = Math.max(0, timeMs / 1000);
+    const promises: Promise<void>[] = [];
+    for (const [, entry] of this.slotTextures) {
+      if (entry.src.kind !== "video") continue;
+      const vid = entry.src.element as HTMLVideoElement;
+      if (!Number.isFinite(vid.duration) || vid.duration <= 0) continue;
+      const wrapped = targetSec % vid.duration;
+      if (Math.abs(vid.currentTime - wrapped) < 0.01) continue;
+      promises.push(
+        new Promise((resolve) => {
+          const onSeeked = () => {
+            vid.removeEventListener("seeked", onSeeked);
+            resolve();
+          };
+          vid.addEventListener("seeked", onSeeked, { once: true });
+          vid.currentTime = wrapped;
+          setTimeout(resolve, 120);
+        }),
+      );
+    }
+    if (promises.length > 0) await Promise.all(promises);
+  }
+
+  public syncVideosLive(timeMs: number, playing: boolean) {
+    const targetSec = Math.max(0, timeMs / 1000);
+    for (const [, entry] of this.slotTextures) {
+      if (entry.src.kind !== "video") continue;
+      const vid = entry.src.element as HTMLVideoElement;
+      if (!Number.isFinite(vid.duration) || vid.duration <= 0) continue;
+      if (playing) {
+        if (vid.paused) {
+          vid.currentTime = targetSec % vid.duration;
+          void vid.play().catch(() => {});
+        }
+      } else {
+        if (!vid.paused) vid.pause();
+        const wrapped = targetSec % vid.duration;
+        if (Math.abs(vid.currentTime - wrapped) > 0.04) {
+          vid.currentTime = wrapped;
+        }
+      }
+    }
+  }
+
+  public render(project: AmParsedProject, timeMs: number) {
+    if (this.disposed) return;
+    const gl = this.gl;
+    // Update video textures before drawing
+    for (const [, entry] of this.slotTextures) {
+      if (entry.src.kind === "video") {
+        const vid = entry.src.element as HTMLVideoElement;
+        if (vid.readyState >= 2) {
+          gl.bindTexture(gl.TEXTURE_2D, entry.tex);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vid);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+        }
+      }
+    }
+
+    this.renderSceneToFbo(project.scene, timeMs, this.fboScene);
+
+    // Blit fboScene to default framebuffer
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.width, this.height);
+    gl.useProgram(this.effectProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.fboScene.tex);
+    gl.uniform1i(gl.getUniformLocation(this.effectProg, "uTex"), 0);
+    gl.uniform1i(gl.getUniformLocation(this.effectProg, "uEffectId"), 0);
+    gl.bindVertexArray(this.quadVao);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  private renderSceneToFbo(scene: AmScene, timeMs: number, targetFbo: FboTarget) {
+    const gl = this.gl;
+    const bg = scene.bgColor;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo.fbo);
+    gl.viewport(0, 0, targetFbo.width, targetFbo.height);
+    gl.clearColor(bg[0], bg[1], bg[2], bg[3]);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    const byId = new Map<string, AmLayer>();
+    for (const l of scene.layers) byId.set(l.id, l);
+
+    const scaleX = targetFbo.width / scene.width;
+    const scaleY = targetFbo.height / scene.height;
+
+    const evalLayerMatrix = (
+      layer: AmLayer,
+      tMs: number,
+      visited = new Set<string>(),
+    ): { mat: number[]; opacity: number } => {
+      if (visited.has(layer.id)) return { mat: mat3Identity(), opacity: 1 };
+      visited.add(layer.id);
+      const dur = Math.max(1, layer.endTime - layer.startTime);
+      const normT = (tMs - layer.startTime) / dur;
+      const loc = evaluateVecProp(layer.transform.location, normT);
+      const sc = evaluateVecProp(layer.transform.scale, normT);
+      let rot = evaluateNumberProp(layer.transform.rotation, normT);
+      let op = evaluateNumberProp(layer.transform.opacity, normT);
+      const piv = evaluateVecProp(layer.transform.pivot, normT);
+
+      let tx = loc[0] ?? scene.width / 2;
+      let ty = loc[1] ?? scene.height / 2;
+      let sx = sc[0] ?? 1;
+      let sy = sc[1] ?? 1;
+
+      // Apply transform-stage effects
+      const tSec = (tMs - layer.startTime) / 1000;
+      for (const eff of layer.effects) {
+        if (eff.hidden) continue;
+        if (eff.id === "com.alightcreative.effects.oscillate3" || eff.id === "com.alightcreative.effects.oscillate") {
+          const freq = evaluateAnyProp(eff.props.freq, normT, 1);
+          const mag = evaluateAnyProp(eff.props.mag, normT, 0);
+          const angle = (evaluateAnyProp(eff.props.angle, normT, 0) * Math.PI) / 180;
+          const phase = evaluateAnyProp(eff.props.phase, normT, 0);
+          const v = Math.sin((tSec * freq + phase) * Math.PI * 2) * mag;
+          tx += Math.cos(angle) * v;
+          ty += Math.sin(angle) * v;
+        } else if (eff.id === "com.alightcreative.effects.swing2" || eff.id === "com.alightcreative.effects.swing") {
+          const a1 = evaluateAnyProp(eff.props.a1, normT, 0);
+          const a2 = evaluateAnyProp(eff.props.a2, normT, 0);
+          const freq = evaluateAnyProp(eff.props.freq, normT, 1);
+          const phase = evaluateAnyProp(eff.props.phase, normT, 0);
+          const w = 0.5 + 0.5 * Math.sin((tSec * freq + phase) * Math.PI * 2);
+          rot += a1 + (a2 - a1) * w;
+        } else if (eff.id === "com.alightcreative.effects.transform") {
+          const off = eff.props.offset ? evaluateVecProp(eff.props.offset as never, normT) : [0, 0];
+          const esc = evaluateAnyProp(eff.props.scale, normT, 1);
+          const eang = evaluateAnyProp(eff.props.angle, normT, 0);
+          tx += off[0] || 0;
+          ty += off[1] || 0;
+          sx *= esc;
+          sy *= esc;
+          rot += eang;
+        } else if (eff.id === "com.alightcreative.effects.fade") {
+          const inT = evaluateAnyProp(eff.props.inTime, normT, 0);
+          const outT = evaluateAnyProp(eff.props.outTime, normT, 0);
+          const elapsedSec = (tMs - layer.startTime) / 1000;
+          const remainSec = (layer.endTime - tMs) / 1000;
+          if (inT > 0.001 && elapsedSec < inT) op *= Math.max(0, elapsedSec / inT);
+          if (outT > 0.001 && remainSec < outT) op *= Math.max(0, remainSec / outT);
+        } else if (eff.id === "com.alightcreative.effects.blink2") {
+          const freq = evaluateAnyProp(eff.props.freq, normT, 8);
+          const wave = Math.sin(tSec * freq * Math.PI * 2);
+          op *= wave >= 0 ? 1 : 0.08;
+        } else if (eff.id === "com.alightcreative.effects.flip3") {
+          const angle = evaluateAnyProp(eff.props.angle, normT, 0);
+          const c = Math.cos((angle * Math.PI) / 180);
+          sx *= c;
+        }
+      }
+
+      const localMat = mat3Transform(tx, ty, rot, sx, sy, piv[0] || 0, piv[1] || 0);
+      if (layer.parent && byId.has(layer.parent)) {
+        const p = evalLayerMatrix(byId.get(layer.parent)!, tMs, visited);
+        return { mat: mat3Mul(p.mat, localMat), opacity: op * p.opacity };
+      }
+      return { mat: localMat, opacity: op };
+    };
+
+    // Alight Motion renders layers bottom-to-top in XML document order (later layers on top)
+    for (const layer of scene.layers) {
+      if (layer.hidden || layer.kind === "nullobj") continue;
+      if (timeMs < layer.startTime || timeMs > layer.endTime) continue;
+
+      const dur = Math.max(1, layer.endTime - layer.startTime);
+      const normT = (timeMs - layer.startTime) / dur;
+      const { mat, opacity } = evalLayerMatrix(layer, timeMs);
+      if (opacity <= 0.001) continue;
+
+      const hasLift = layer.effects.some((e) => !e.hidden && e.id === "com.alightcreative.effects.lift");
+      const hasShaderEffects = layer.effects.some((e) => !e.hidden && this.isShaderEffect(e.id));
+
+      // Draw layer into fboLayerA
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboLayerA.fbo);
+      gl.viewport(0, 0, this.fboLayerA.width, this.fboLayerA.height);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+
+      if (hasLift) {
+        // Copy background from current targetFbo into fboLayerA
+        gl.useProgram(this.effectProg);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, targetFbo.tex);
+        gl.uniform1i(gl.getUniformLocation(this.effectProg, "uTex"), 0);
+        gl.uniform1i(gl.getUniformLocation(this.effectProg, "uEffectId"), 0);
+        gl.bindVertexArray(this.quadVao);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      } else {
+        this.drawLayerGeometry(layer, normT, timeMs, mat, opacity, scaleX, scaleY, targetFbo.width, targetFbo.height);
+      }
+
+      let curSrc = this.fboLayerA;
+      let curDst = this.fboLayerB;
+
+      if (hasShaderEffects) {
+        for (const eff of layer.effects) {
+          if (eff.hidden) continue;
+          const applied = this.applyShaderEffect(eff, normT, timeMs - layer.startTime, curSrc, curDst);
+          if (applied) {
+            const tmp = curSrc;
+            curSrc = curDst;
+            curDst = tmp;
+          }
+        }
+      }
+
+      // Composite curSrc onto targetFbo via fboComposite
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboComposite.fbo);
+      gl.viewport(0, 0, this.fboComposite.width, this.fboComposite.height);
+      gl.useProgram(this.compositeProg);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, targetFbo.tex);
+      gl.uniform1i(gl.getUniformLocation(this.compositeProg, "uDst"), 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, curSrc.tex);
+      gl.uniform1i(gl.getUniformLocation(this.compositeProg, "uSrc"), 1);
+      gl.uniform1i(gl.getUniformLocation(this.compositeProg, "uBlendMode"), blendModeToInt(layer.blending));
+      gl.bindVertexArray(this.quadVao);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+      // Copy fboComposite back to targetFbo
+      gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo.fbo);
+      gl.viewport(0, 0, targetFbo.width, targetFbo.height);
+      gl.useProgram(this.effectProg);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.fboComposite.tex);
+      gl.uniform1i(gl.getUniformLocation(this.effectProg, "uTex"), 0);
+      gl.uniform1i(gl.getUniformLocation(this.effectProg, "uEffectId"), 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  }
+
+  private drawLayerGeometry(
+    layer: AmLayer,
+    normT: number,
+    timeMs: number,
+    mat: number[],
+    opacity: number,
+    scaleX: number,
+    scaleY: number,
+    resW: number,
+    resH: number,
+  ) {
+    const gl = this.gl;
+    let w = 200;
+    let h = 200;
+    let tex: WebGLTexture | null = null;
+    let color: number[] = [1, 1, 1, 1];
+    let shapeKind = 0;
+    let roundness = 0;
+
+    if (layer.kind === "shape") {
+      const s = layer as AmShapeLayer;
+      const sz = evaluateVecProp(s.size, normT);
+      w = (sz[0] ?? 100) * 2;
+      h = (sz[1] ?? 100) * 2;
+      color = s.fillColor;
+      if (s.shapeType === ".circle") shapeKind = 2;
+      else if (s.shapeType === ".roundrect") {
+        shapeKind = 1;
+        roundness = s.roundness || 24;
+      }
+      if (s.fillType === "media" && s.slotId && this.slotTextures.has(s.slotId)) {
+        const entry = this.slotTextures.get(s.slotId)!;
+        tex = entry.tex;
+      } else if (s.fillType === "none") {
+        return;
+      }
+    } else if (layer.kind === "text") {
+      const t = layer as AmTextLayer;
+      const tEntry = this.getOrCreateTextTexture(t);
+      tex = tEntry.tex;
+      w = tEntry.width;
+      h = tEntry.height;
+    } else if (layer.kind === "embedScene") {
+      const em = layer as AmEmbedSceneLayer;
+      let fbo = this.embedFbos.get(em.id);
+      if (!fbo) {
+        fbo = this.createFbo(this.width, this.height);
+        this.embedFbos.set(em.id, fbo);
+      }
+      const localTime = timeMs - em.startTime + em.inTime;
+      this.renderSceneToFbo(em.scene, localTime, fbo);
+      // Restore layer target FBO after recursive embed render
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboLayerA.fbo);
+      gl.viewport(0, 0, this.fboLayerA.width, this.fboLayerA.height);
+      tex = fbo.tex;
+      w = em.scene.width;
+      h = em.scene.height;
+    }
+
+    const sizeMat = [w * 0.5, 0, 0, 0, h * 0.5, 0, 0, 0, 1];
+    const sceneScaleMat = [scaleX, 0, 0, 0, scaleY, 0, 0, 0, 1];
+    const finalMat = mat3Mul(sceneScaleMat, mat3Mul(mat, sizeMat));
+
+    gl.useProgram(this.layerProg);
+    gl.uniformMatrix3fv(gl.getUniformLocation(this.layerProg, "uMatrix"), false, finalMat);
+    gl.uniform2f(gl.getUniformLocation(this.layerProg, "uResolution"), resW, resH);
+    gl.uniform1i(gl.getUniformLocation(this.layerProg, "uUseTex"), tex ? 1 : 0);
+    gl.uniform4f(gl.getUniformLocation(this.layerProg, "uColor"), color[0], color[1], color[2], color[3]);
+    gl.uniform1f(gl.getUniformLocation(this.layerProg, "uOpacity"), opacity);
+    gl.uniform1i(gl.getUniformLocation(this.layerProg, "uShapeKind"), shapeKind);
+    gl.uniform1f(gl.getUniformLocation(this.layerProg, "uRoundness"), roundness);
+    gl.uniform2f(gl.getUniformLocation(this.layerProg, "uSize"), w, h);
+
+    if (tex) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.uniform1i(gl.getUniformLocation(this.layerProg, "uTex"), 0);
+    }
+
+    gl.bindVertexArray(this.quadVao);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  private isShaderEffect(id: string): boolean {
+    return (
+      id === "com.alightcreative.effects.tile" ||
+      id === "com.alightcreative.effects.wavewarp2" ||
+      id === "com.alightcreative.effects.circularripple2" ||
+      id === "com.alightcreative.effects.randomdisplace" ||
+      id === "com.alightcreative.effects.mirror" ||
+      id === "com.alightcreative.effects.gaussianblur" ||
+      id === "com.alightcreative.effects.motionblur4" ||
+      id === "com.alightcreative.effects.motionblur3" ||
+      id === "com.alightcreative.effects.motionblur2" ||
+      id === "com.alightcreative.effects.sharpen" ||
+      id === "com.alightcreative.effects.rgbsep" ||
+      id === "com.alightcreative.effects.exposure" ||
+      id === "com.alightcreative.effects.satvib" ||
+      id === "com.alightcreative.effects.brightcont2" ||
+      id === "com.alightcreative.effects.hueshift" ||
+      id === "com.alightcreative.effects.vignette" ||
+      id === "com.alightcreative.effects.wipe2"
+    );
+  }
+
+  private applyShaderEffect(
+    eff: AmEffect,
+    normT: number,
+    elapsedMs: number,
+    src: FboTarget,
+    dst: FboTarget,
+  ): boolean {
+    const gl = this.gl;
+    let effectCode = 0;
+    let p0 = [0, 0, 0, 0];
+
+    switch (eff.id) {
+      case "com.alightcreative.effects.tile": {
+        effectCode = 1;
+        const sc = evaluateAnyProp(eff.props.scale, normT, 1);
+        const phase = evaluateAnyProp(eff.props.phase, normT, 0);
+        const ang = (evaluateAnyProp(eff.props.angle, normT, 0) * Math.PI) / 180;
+        const mirror = evaluateAnyProp(eff.props.mirror, normT, 0);
+        p0 = [sc, phase, ang, mirror];
+        break;
+      }
+      case "com.alightcreative.effects.wavewarp2": {
+        effectCode = 2;
+        p0 = [
+          evaluateAnyProp(eff.props.phase, normT, 0) + elapsedMs * 0.0005,
+          (evaluateAnyProp(eff.props.a1d, normT, 0) * Math.PI) / 180,
+          evaluateAnyProp(eff.props.m1, normT, 4),
+          evaluateAnyProp(eff.props.m2, normT, 1),
+        ];
+        break;
+      }
+      case "com.alightcreative.effects.circularripple2": {
+        effectCode = 3;
+        p0 = [
+          evaluateAnyProp(eff.props.frequency, normT, 1),
+          evaluateAnyProp(eff.props.strength, normT, 0),
+          evaluateAnyProp(eff.props.phase, normT, 0),
+          evaluateAnyProp(eff.props.radius, normT, 0.8),
+        ];
+        break;
+      }
+      case "com.alightcreative.effects.randomdisplace": {
+        effectCode = 4;
+        p0 = [
+          evaluateAnyProp(eff.props.mag, normT, 0),
+          evaluateAnyProp(eff.props.seed, normT, 0.3),
+          evaluateAnyProp(eff.props.evolution, normT, 0),
+          evaluateAnyProp(eff.props.scatter, normT, 0.5),
+        ];
+        break;
+      }
+      case "com.alightcreative.effects.mirror": {
+        effectCode = 5;
+        p0 = [
+          evaluateAnyProp(eff.props.offset, normT, 0),
+          0,
+          evaluateAnyProp(eff.props.alpha, normT, 1),
+          0,
+        ];
+        break;
+      }
+      case "com.alightcreative.effects.gaussianblur": {
+        const str = evaluateAnyProp(eff.props.strength, normT, 0);
+        if (str <= 0.001) return false;
+        this.runEffectPass(6, [1, 0, str * 14, 0], src, dst);
+        this.runEffectPass(6, [0, 1, str * 14, 0], dst, src);
+        // Copy back so result sits in dst
+        this.runEffectPass(0, [0, 0, 0, 0], src, dst);
+        return true;
+      }
+      case "com.alightcreative.effects.motionblur4":
+      case "com.alightcreative.effects.motionblur3":
+      case "com.alightcreative.effects.motionblur2": {
+        const tune = evaluateAnyProp(eff.props.tune, normT, 1);
+        if (tune <= 0.01) return false;
+        effectCode = 6;
+        p0 = [0.7, 0.7, tune * 1.8, 0];
+        break;
+      }
+      case "com.alightcreative.effects.sharpen": {
+        effectCode = 7;
+        p0 = [evaluateAnyProp(eff.props.strength, normT, 0), evaluateAnyProp(eff.props.radius, normT, 1), 0, 0];
+        break;
+      }
+      case "com.alightcreative.effects.rgbsep": {
+        effectCode = 8;
+        p0 = [
+          evaluateAnyProp(eff.props.strength, normT, 0),
+          (evaluateAnyProp(eff.props.angle, normT, 0) * Math.PI) / 180,
+          0,
+          0,
+        ];
+        break;
+      }
+      case "com.alightcreative.effects.exposure": {
+        effectCode = 9;
+        p0 = [
+          evaluateAnyProp(eff.props.exposure, normT, 0),
+          evaluateAnyProp(eff.props.gamma, normT, 1),
+          evaluateAnyProp(eff.props.offset, normT, 0),
+          0,
+        ];
+        break;
+      }
+      case "com.alightcreative.effects.satvib": {
+        effectCode = 10;
+        p0 = [evaluateAnyProp(eff.props.saturation, normT, 0), evaluateAnyProp(eff.props.vib, normT, 0), 0, 0];
+        break;
+      }
+      case "com.alightcreative.effects.brightcont2": {
+        effectCode = 11;
+        p0 = [
+          evaluateAnyProp(eff.props.brightness, normT, 0),
+          evaluateAnyProp(eff.props.contrast, normT, 0),
+          0,
+          0,
+        ];
+        break;
+      }
+      case "com.alightcreative.effects.hueshift": {
+        effectCode = 12;
+        p0 = [evaluateAnyProp(eff.props.hue, normT, 0), 0, 0, 0];
+        break;
+      }
+      case "com.alightcreative.effects.vignette": {
+        effectCode = 13;
+        p0 = [
+          evaluateAnyProp(eff.props.scale, normT, 1.3),
+          evaluateAnyProp(eff.props.strength, normT, 0.5),
+          evaluateAnyProp(eff.props.feather, normT, 0.8),
+          evaluateAnyProp(eff.props.roundness, normT, 0.6),
+        ];
+        break;
+      }
+      case "com.alightcreative.effects.wipe2": {
+        effectCode = 14;
+        p0 = [
+          evaluateAnyProp(eff.props.start, normT, 0),
+          evaluateAnyProp(eff.props.end, normT, 1),
+          (evaluateAnyProp(eff.props.angle, normT, 0) * Math.PI) / 180,
+          evaluateAnyProp(eff.props.feather, normT, 1),
+        ];
+        break;
+      }
+      default:
+        return false;
+    }
+
+    this.runEffectPass(effectCode, p0, src, dst);
+    gl.flush();
+    return true;
+  }
+
+  private runEffectPass(effectCode: number, p0: number[], src: FboTarget, dst: FboTarget) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
+    gl.viewport(0, 0, dst.width, dst.height);
+    gl.useProgram(this.effectProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, src.tex);
+    gl.uniform1i(gl.getUniformLocation(this.effectProg, "uTex"), 0);
+    gl.uniform2f(gl.getUniformLocation(this.effectProg, "uTexel"), 1 / src.width, 1 / src.height);
+    gl.uniform1i(gl.getUniformLocation(this.effectProg, "uEffectId"), effectCode);
+    gl.uniform4f(gl.getUniformLocation(this.effectProg, "uP0"), p0[0], p0[1], p0[2], p0[3]);
+    gl.bindVertexArray(this.quadVao);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  private getOrCreateTextTexture(layer: AmTextLayer): { tex: WebGLTexture; width: number; height: number } {
+    const key = `${layer.id}:${layer.content}:${layer.fontSize}`;
+    const cached = this.textTextures.get(key);
+    if (cached) return cached;
+
+    const canvas = document.createElement("canvas");
+    const w = Math.max(128, Math.min(2048, Math.ceil(layer.wrapWidth || 900)));
+    const h = Math.max(128, Math.ceil(layer.fontSize * 4));
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d")!;
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = `700 ${layer.fontSize}px system-ui, -apple-system, sans-serif`;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = layer.align;
+    const [r, g, b, a] = layer.color;
+    ctx.fillStyle = `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${a})`;
+    const x = layer.align === "left" ? 16 : layer.align === "right" ? w - 16 : w / 2;
+    const lines = layer.content.split(/\r?\n/);
+    const lineH = layer.fontSize * 1.2;
+    const startY = h / 2 - ((lines.length - 1) * lineH) / 2;
+    lines.forEach((line, idx) => {
+      ctx.fillText(line, x, startY + idx * lineH, w - 32);
+    });
+
+    const gl = this.gl;
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+
+    const out = { tex, width: w, height: h };
+    this.textTextures.set(key, out);
+    return out;
+  }
+
+  private createFbo(width: number, height: number): FboTarget {
+    const gl = this.gl;
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+
+    const fbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { fbo, tex, width, height };
+  }
+
+  private deleteFbo(target: FboTarget) {
+    const gl = this.gl;
+    gl.deleteFramebuffer(target.fbo);
+    gl.deleteTexture(target.tex);
+  }
+
+  private compileProgram(vsSrc: string, fsSrc: string): WebGLProgram {
+    const gl = this.gl;
+    const vs = gl.createShader(gl.VERTEX_SHADER)!;
+    gl.shaderSource(vs, vsSrc);
+    gl.compileShader(vs);
+    if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) {
+      throw new Error(`VS compile error: ${gl.getShaderInfoLog(vs)}`);
+    }
+
+    const fs = gl.createShader(gl.FRAGMENT_SHADER)!;
+    gl.shaderSource(fs, fsSrc);
+    gl.compileShader(fs);
+    if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
+      throw new Error(`FS compile error: ${gl.getShaderInfoLog(fs)}`);
+    }
+
+    const prog = gl.createProgram()!;
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      throw new Error(`Program link error: ${gl.getProgramInfoLog(prog)}`);
+    }
+    return prog;
+  }
+
+  public dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    const gl = this.gl;
+    this.deleteFbo(this.fboScene);
+    this.deleteFbo(this.fboLayerA);
+    this.deleteFbo(this.fboLayerB);
+    this.deleteFbo(this.fboComposite);
+    for (const [, fbo] of this.embedFbos) this.deleteFbo(fbo);
+    this.embedFbos.clear();
+    for (const [, entry] of this.slotTextures) gl.deleteTexture(entry.tex);
+    this.slotTextures.clear();
+    for (const [, entry] of this.textTextures) gl.deleteTexture(entry.tex);
+    this.textTextures.clear();
+    gl.deleteBuffer(this.quadBuf);
+    gl.deleteVertexArray(this.quadVao);
+    gl.deleteProgram(this.layerProg);
+    gl.deleteProgram(this.compositeProg);
+    gl.deleteProgram(this.effectProg);
+    const lose = gl.getExtension("WEBGL_lose_context");
+    if (lose) lose.loseContext();
+  }
+}
