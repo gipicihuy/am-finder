@@ -1,4 +1,5 @@
 import { evaluateAnyProp, evaluateNumberProp, evaluateVecProp } from "./easing";
+import { simplexNoise3 } from "./noise";
 import type {
   AmBlendMode,
   AmEffect,
@@ -78,10 +79,11 @@ uniform vec4 uUvRect; // offsetX, offsetY, scaleX, scaleY
 uniform int uTileOn;
 uniform mat3 uInvMatrix;
 uniform vec4 uTileParams; // scale, phase, angleRad, mirrorFlag + 2*vertoffs
+uniform vec2 uResolution;
+uniform int uScreenSample;
 out vec4 outColor;
 
 vec2 applyTileUv(vec2 uv, vec4 tp) {
-  float sc = max(0.05, tp.x);
   bool vertoffs = tp.w >= 1.5;
   bool mirror = (tp.w > 0.5 && tp.w < 1.5) || tp.w > 2.5;
   if (vertoffs) {
@@ -92,16 +94,19 @@ vec2 applyTileUv(vec2 uv, vec4 tp) {
   if (mirror) {
     uv = abs(mod(uv - vec2(1.0), vec2(2.0)) - vec2(1.0));
   } else {
-    uv = fract(uv);
+    uv = mod(uv, vec2(1.0));
   }
-  uv = (uv - 0.5) / sc + 0.5;
+  vec2 pixelSize = 1.0 / max(uSize, vec2(1.0));
+  uv = (uv - 0.5) / (max(vec2(0.005), tp.xx) + pixelSize * 4.0);
+  float aspect = uSize.x / max(1.0, uSize.y);
+  uv.x *= aspect;
   float ang = tp.z;
   if (abs(ang) > 0.0001) {
-    vec2 d = uv - 0.5;
     float c = cos(ang), s = sin(ang);
-    uv = vec2(d.x * c - d.y * s, d.x * s + d.y * c) + 0.5;
+    uv = vec2(uv.x * c + uv.y * s, -uv.x * s + uv.y * c);
   }
-  return uv;
+  uv.x /= aspect;
+  return uv + 0.5;
 }
 
 void main() {
@@ -112,6 +117,9 @@ void main() {
     uv = applyTileUv(uv, uTileParams);
   }
   vec2 sampleUv = uv * uUvRect.zw + uUvRect.xy;
+  if (uScreenSample == 1) {
+    sampleUv = vWorld / uResolution;
+  }
   vec4 base = uColor;
   if (uUseTex == 1) {
     base = texture(uTex, clamp(sampleUv, 0.0, 1.0));
@@ -154,6 +162,11 @@ vec3 blendOverlay(vec3 b, vec3 s) {
 void main() {
   vec4 dst = texture(uDst, vUv);
   vec4 src = texture(uSrc, vUv) * uLayerOpacity;
+  if (uBlendMode == 9) {
+    // AM "mask": the layer's alpha clips everything already composited below it.
+    outColor = dst * clamp(src.a, 0.0, 1.0);
+    return;
+  }
   float sa = clamp(src.a, 0.0, 1.0);
   if (sa <= 0.0001) {
     outColor = dst;
@@ -196,9 +209,13 @@ precision highp int;
 in vec2 vUv;
 uniform sampler2D uTex;
 uniform vec2 uTexel;
+uniform vec2 uResolution;
+uniform mat3 uLayerInv;
+uniform mat3 uLayerMat;
 uniform int uEffectId;
 uniform vec4 uP0;
 uniform vec4 uP1;
+uniform vec4 uP2;
 out vec4 outColor;
 
 float hash12(vec2 p) {
@@ -238,6 +255,23 @@ float fbm(vec2 p, float octaves) {
   return norm > 0.0 ? sum / norm : 0.0;
 }
 
+// Alight Motion works on straight-alpha colors; this renderer composites premultiplied.
+vec4 toStraight(vec4 c) {
+  return c.a > 0.0001 ? vec4(c.rgb / c.a, c.a) : vec4(0.0, 0.0, 0.0, c.a);
+}
+vec4 toPremul(vec4 c) {
+  return vec4(c.rgb * c.a, c.a);
+}
+// Coordinates inside the layer's bounding box (AM's acLayerNorm).
+vec2 layerNorm() {
+  vec2 worldPx = vUv * uResolution;
+  return (uLayerInv * vec3(worldPx, 1.0)).xy * 0.5 + 0.5;
+}
+// Layer-normalized coordinates back to screen-normalized (AM's acLayerToScreen).
+vec2 layerToScreen(vec2 ln) {
+  return (uLayerMat * vec3(ln * 2.0 - 1.0, 1.0)).xy / uResolution;
+}
+
 void main() {
   // 1: tile (scale, phase, angleRad, mirrorFlag + 2*vertoffs)
   if (uEffectId == 1) {
@@ -263,16 +297,30 @@ void main() {
     return;
   }
 
-  // 2: wavewarp2 (phase, a1d, m1, m2) + uP1(a2d, 0, 0, 0)
+  // 2: wavewarp2 (phase, a1Rad, m1, m2) + uP1(a2Rad, damping, dampingSpace, dampingOrigin)
+  //    + uP2(screenSpace, 0, 0, 0)
   if (uEffectId == 2) {
-    float phase = uP0.x;
-    float a1 = uP0.y;
-    float space = uP0.z;
-    float m2 = uP0.w;
-    float a2 = a1 + uP1.x;
-    vec2 v = vec2(cos(a1), -sin(a1)) * space;
-    float p = dot(vUv, v);
-    vec2 offs = vec2(cos(a2), -sin(a2)) * (m2 / 100.0) * sin(p + phase * 6.28318);
+    vec2 st = uP2.x > 0.5 ? vUv : layerNorm();
+    vec2 rawV = vec2(cos(uP0.y), -sin(uP0.y));
+    float rawP = dot(st, rawV);
+    float spaceDamp = 1.0;
+    if (uP1.z < 0.0) {
+      spaceDamp = 1.0 - clamp(abs(rawP - uP1.w), 0.0, 1.0) * (0.0 - uP1.z);
+    } else if (uP1.z > 0.0) {
+      spaceDamp = 1.0 - (1.0 - clamp(abs(rawP - uP1.w), 0.0, 1.0)) * uP1.z;
+    }
+    float space = uP0.z * spaceDamp;
+    vec2 v = vec2(cos(uP0.y), -sin(uP0.y)) * space;
+    float p = dot(st, v);
+    float ddist = abs(p / max(space, 0.0001));
+    float damp = 1.0;
+    if (uP1.y < 0.0) {
+      damp = 1.0 - clamp(abs(ddist - uP1.w), 0.0, 1.0) * (0.0 - uP1.y);
+    } else if (uP1.y > 0.0) {
+      damp = 1.0 - (1.0 - clamp(abs(ddist - uP1.w), 0.0, 1.0)) * uP1.y;
+    }
+    vec2 offs = vec2(cos(uP1.x), -sin(uP1.x)) * (uP0.w * damp) / 100.0;
+    offs *= sin(p + uP0.x * 6.28318);
     outColor = texture(uTex, clamp(vUv + offs, 0.0, 1.0));
     return;
   }
@@ -306,11 +354,32 @@ void main() {
     return;
   }
 
-  // 5: mirror (offset, angleRad, alpha, 0)
+  // 5: mirror (offset, type, blendMode, alpha)
   if (uEffectId == 5) {
-    vec2 uv = vUv;
-    if (uv.x > 0.5 + uP0.x * 0.5) uv.x = 1.0 - uv.x;
-    outColor = texture(uTex, clamp(uv, 0.0, 1.0));
+    vec2 st = layerNorm();
+    if (uP0.y > 0.5) {
+      st.y = 1.0 - st.y;
+      st.y += uP0.x;
+    } else {
+      st.x = 1.0 - st.x;
+      st.x += uP0.x;
+    }
+    vec4 texColor = toStraight(texture(uTex, vUv));
+    vec4 color = toStraight(texture(uTex, clamp(layerToScreen(st), 0.0, 1.0)));
+    int bm = int(uP0.z + 0.5);
+    vec4 result;
+    if (bm == 1) {
+      result = vec4((texColor.rgb / max(texColor.a, 0.0001)) * color.rgb, 1.0) * texColor.a;
+    } else if (bm == 2) {
+      result = vec4(1.0 - ((1.0 - texColor.rgb / max(texColor.a, 0.0001)) * (1.0 - color.rgb)), 1.0) * texColor.a;
+    } else if (bm == 3) {
+      result = texColor * (1.0 - color.a) + color;
+    } else if (bm == 4) {
+      result = color * (1.0 - texColor.a) + texColor;
+    } else {
+      result = color;
+    }
+    outColor = toPremul(mix(texColor, result, uP0.w));
     return;
   }
 
@@ -328,91 +397,144 @@ void main() {
 
   // 7: sharpen (strength, radius, 0, 0)
   if (uEffectId == 7) {
-    vec2 d = uTexel * max(1.0, uP0.y);
+    vec2 fragSize = uTexel * max(1.0, uP0.y);
+    vec4 w = texture(uTex, vUv - vec2(fragSize.x, 0.0));
+    vec4 e = texture(uTex, vUv + vec2(fragSize.x, 0.0));
+    vec4 n = texture(uTex, vUv + vec2(0.0, fragSize.y));
+    vec4 s = texture(uTex, vUv - vec2(0.0, fragSize.y));
     vec4 c = texture(uTex, vUv);
-    vec4 blur = (
-      texture(uTex, vUv + vec2(d.x, 0.0)) +
-      texture(uTex, vUv - vec2(d.x, 0.0)) +
-      texture(uTex, vUv + vec2(0.0, d.y)) +
-      texture(uTex, vUv - vec2(0.0, d.y))
-    ) * 0.25;
-    vec3 sharp = c.rgb + (c.rgb - blur.rgb) * uP0.x * 1.5;
-    outColor = vec4(clamp(sharp, 0.0, 1.0), c.a);
+    float centerWeight = 1.0 + uP0.x * 4.0;
+    float sideWeight = -uP0.x;
+    outColor = n * sideWeight + s * sideWeight + e * sideWeight + w * sideWeight + c * centerWeight;
     return;
   }
 
-  // 8: rgbsep (strength, angleRad, 0, 0)
+  // 8: rgbsep (strength, angleRad, centerChannel, mode)
   if (uEffectId == 8) {
-    vec2 off = vec2(cos(uP0.y), sin(uP0.y)) * (uP0.x * 0.25);
-    float r = texture(uTex, clamp(vUv + off, 0.0, 1.0)).r;
-    vec4 g = texture(uTex, vUv);
-    float b = texture(uTex, clamp(vUv - off, 0.0, 1.0)).b;
-    outColor = vec4(r, g.g, b, g.a);
+    vec2 ln = layerNorm();
+    vec2 off = vec2(cos(uP0.y), -sin(uP0.y)) * (uP0.x / 8.0);
+    vec4 colorLow = toStraight(texture(uTex, clamp(layerToScreen(ln - off), 0.0, 1.0)));
+    vec4 colorHigh = toStraight(texture(uTex, clamp(layerToScreen(ln + off), 0.0, 1.0)));
+    vec4 colorMid = toStraight(texture(uTex, vUv));
+    vec4 sep;
+    int cc = int(uP0.z + 0.5);
+    if (cc == 0) sep = vec4(colorMid.r, colorLow.g, colorHigh.b, 1.0);
+    else if (cc == 1) sep = vec4(colorLow.r, colorMid.g, colorHigh.b, 1.0);
+    else sep = vec4(colorLow.r, colorHigh.g, colorMid.b, 1.0);
+    int md = int(uP0.w + 0.5);
+    if (md == 0) {
+      outColor = sep * colorMid.a;
+    } else if (md == 2) {
+      outColor = toPremul(vec4(sep.rgb, colorMid.a));
+    } else {
+      vec4 mixed = (vec4(sep.r, 0.0, 0.0, sep.r) + vec4(0.0, sep.g, 0.0, sep.g) + vec4(0.0, 0.0, sep.b, sep.b)) / 3.0;
+      float l = dot(vec3(0.2126, 0.7152, 0.0722), colorMid.rgb);
+      outColor = toPremul(vec4(mixed.rgb + l * (1.0 - mixed.a), max(mixed.a, l)));
+    }
     return;
   }
 
   // 9: exposure (exposure, gamma, offset, 0)
   if (uEffectId == 9) {
-    vec4 c = texture(uTex, vUv);
+    vec4 c = toStraight(texture(uTex, vUv));
     vec3 rgb = c.rgb + vec3(uP0.z) * c.a;
-    rgb = pow(max(rgb, 0.0), vec3(1.0 / max(0.05, uP0.y)));
+    rgb = pow(max(rgb, 0.0), vec3(1.0 / max(0.01, uP0.y)));
     rgb = rgb * pow(2.0, uP0.x);
-    outColor = vec4(clamp(rgb, 0.0, 1.0), c.a);
+    outColor = toPremul(vec4(clamp(rgb, 0.0, 1.0), c.a));
     return;
   }
 
   // 10: satvib (saturation, vib, 0, 0)
   if (uEffectId == 10) {
-    vec4 c = texture(uTex, vUv);
-    vec3 rgb = c.a > 0.001 ? c.rgb / c.a : c.rgb;
-    float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-    float satFactor = clamp(1.0 + uP0.x, 0.0, 2.5);
-    rgb = mix(vec3(luma), rgb, satFactor);
-    float mx = max(rgb.r, max(rgb.g, rgb.b));
-    float avg = (rgb.r + rgb.g + rgb.b) / 3.0;
-    float amt = (mx - avg) * (-uP0.y * 0.5);
-    rgb = mix(rgb, vec3(mx), amt);
-    outColor = vec4(clamp(rgb, 0.0, 1.0) * c.a, c.a);
+    vec4 c = toStraight(texture(uTex, vUv));
+    vec3 yuv = vec3(
+      dot(c.rgb, vec3(0.299, 0.587, 0.114)),
+      dot(c.rgb, vec3(-0.14713, -0.28886, 0.436)),
+      dot(c.rgb, vec3(0.615, -0.51499, -0.10001))
+    );
+    float origSat = min(1.0, length(yuv.yz) * 2.5);
+    vec2 satUV = yuv.yz * uP0.y;
+    yuv.yz = mix(satUV, yuv.yz, origSat);
+    yuv.yz *= (uP0.x + 1.0);
+    vec3 rgb = vec3(
+      yuv.x + 1.13983 * yuv.z,
+      yuv.x - 0.39465 * yuv.y - 0.58060 * yuv.z,
+      yuv.x + 2.03211 * yuv.y
+    );
+    outColor = toPremul(vec4(clamp(rgb, 0.0, 1.0), c.a));
     return;
   }
 
   // 11: brightcont2 (brightness, contrast, 0, 0)
   if (uEffectId == 11) {
-    vec4 c = texture(uTex, vUv);
-    vec3 rgb = c.a > 0.001 ? c.rgb / c.a : c.rgb;
-    rgb = (rgb - 0.5) * (1.0 + uP0.y) + 0.5 + uP0.x;
-    outColor = vec4(clamp(rgb, 0.0, 1.0) * c.a, c.a);
+    vec4 c = toStraight(texture(uTex, vUv));
+    vec3 yuv = vec3(
+      dot(c.rgb, vec3(0.299, 0.587, 0.114)),
+      dot(c.rgb, vec3(-0.14713, -0.28886, 0.436)),
+      dot(c.rgb, vec3(0.615, -0.51499, -0.10001))
+    );
+    yuv.x = (yuv.x - 0.5 * c.a) * (uP0.y + 1.0) + 0.5 * c.a + uP0.x * c.a;
+    vec3 rgb = vec3(
+      yuv.x + 1.13983 * yuv.z,
+      yuv.x - 0.39465 * yuv.y - 0.58060 * yuv.z,
+      yuv.x + 2.03211 * yuv.y
+    );
+    outColor = toPremul(vec4(clamp(rgb, 0.0, 1.0), c.a));
     return;
   }
 
   // 12: hueshift (hueDeg, 0, 0, 0)
   if (uEffectId == 12) {
-    vec4 c = texture(uTex, vUv);
-    vec3 rgb = c.a > 0.001 ? c.rgb / c.a : c.rgb;
-    rgb = clamp(hueShift(rgb, radians(uP0.x)), 0.0, 1.0);
-    outColor = vec4(rgb * c.a, c.a);
+    vec4 c = toStraight(texture(uTex, vUv));
+    vec3 yuv = vec3(
+      dot(c.rgb, vec3(0.299, 0.587, 0.114)),
+      dot(c.rgb, vec3(-0.14713, -0.28886, 0.436)),
+      dot(c.rgb, vec3(0.615, -0.51499, -0.10001))
+    );
+    float rad = radians(uP0.x);
+    float cs = cos(rad), sn = sin(rad);
+    vec2 uvRot = vec2(yuv.y * cs - yuv.z * sn, yuv.y * sn + yuv.z * cs);
+    vec3 rgb = vec3(
+      yuv.x + 1.13983 * uvRot.y,
+      yuv.x - 0.39465 * uvRot.x - 0.58060 * uvRot.y,
+      yuv.x + 2.03211 * uvRot.x
+    );
+    outColor = toPremul(vec4(clamp(rgb, 0.0, 1.0), c.a));
     return;
   }
 
-  // 13: vignette (scale, strength, feather, roundness)
+  // 13: vignette (scale, strength, feather, roundness) + uP1(overlayRgb, tint) + uP2(punchout,0,0,0)
   if (uEffectId == 13) {
-    vec4 c = texture(uTex, vUv);
-    vec2 d = (vUv - 0.5) / max(0.2, uP0.x);
-    float dist = length(d) * 1.4142;
-    float vig = smoothstep(0.6, 0.6 + max(0.05, uP0.z), dist);
-    c.rgb *= mix(1.0, 1.0 - clamp(uP0.y, 0.0, 1.0), vig);
-    outColor = c;
+    vec2 st = layerNorm() - 0.5;
+    st *= 2.0;
+    st /= (uP0.x + uP0.z / 4.0);
+    float n = uP0.w + 1.0;
+    float d = pow(abs(st.x), n) + pow(abs(st.y), n);
+    float p = smoothstep(1.0 - uP0.z, 1.0, d);
+    vec4 straightColor = toStraight(texture(uTex, vUv));
+    vec4 darkColor = straightColor;
+    darkColor.rgb *= darkColor.rgb;
+    darkColor.rgb = mix(darkColor.rgb, uP1.xyz * straightColor.a, uP1.w);
+    vec4 result;
+    if (uP2.x > 0.5) {
+      result = mix(straightColor, vec4(0.0), p * uP0.y);
+    } else {
+      result = mix(straightColor, darkColor, p * uP0.y);
+    }
+    outColor = toPremul(result);
     return;
   }
 
   // 14: wipe2 (start, end, angleRad, feather)
   if (uEffectId == 14) {
-    vec4 c = texture(uTex, vUv);
-    vec2 dir = vec2(cos(uP0.z), sin(uP0.z));
-    float proj = dot(vUv - 0.5, dir) + 0.5;
-    float f = max(0.002, uP0.w * 0.01);
-    float m = smoothstep(uP0.x - f, uP0.x + f, proj) * (1.0 - smoothstep(uP0.y - f, uP0.y + f, proj));
-    outColor = c * m;
+    float adjFeather = uP0.w / 100.0;
+    vec2 v = normalize(vec2(cos(uP0.z), -sin(uP0.z)));
+    float proj = dot(layerNorm() - 0.5, v) + 0.5;
+    float e0 = uP0.x - adjFeather;
+    float p0 = abs(e0 - uP0.x) < 1e-6 ? step(e0, proj) : smoothstep(e0, uP0.x, proj);
+    float e1 = uP0.y + adjFeather;
+    float p1 = 1.0 - (abs(uP0.y - e1) < 1e-6 ? step(uP0.y, proj) : smoothstep(uP0.y, e1, proj));
+    outColor = texture(uTex, vUv) * p0 * p1;
     return;
   }
 
@@ -430,28 +552,40 @@ void main() {
     return;
   }
 
-  // 16: stretch2 (scale, angleRad, 0, 0)
+  // 16: stretch2 (scale, angleRad, 0, 0) + uP2(contentOnly, 0, 0, 0)
   if (uEffectId == 16) {
-    float sc = max(0.1, uP0.x);
+    float sc = max(0.0001, uP0.x);
     float ang = uP0.y;
-    vec2 d = vUv - 0.5;
     float c = cos(ang), s = sin(ang);
-    vec2 rot = vec2(d.x * c + d.y * s, -d.x * s + d.y * c);
-    rot.x /= sc;
-    vec2 uv = vec2(rot.x * c - rot.y * s, rot.x * s + rot.y * c) + 0.5;
-    outColor = texture(uTex, clamp(uv, 0.0, 1.0));
+    vec2 d = layerNorm() - 0.5;
+    vec2 r = vec2(d.x * c + d.y * s, -d.x * s + d.y * c);
+    r.x /= sc;
+    vec2 sampleCoord = vec2(r.x * c - r.y * s, r.x * s + r.y * c) + 0.5;
+    vec2 screen = layerToScreen(sampleCoord);
+    vec4 texColor = texture(uTex, vUv);
+    if (uP2.x > 0.5) {
+      outColor = texture(uTex, clamp(screen, 0.0, 1.0)) * texColor.a;
+    } else {
+      outColor = texture(uTex, clamp(screen, 0.0, 1.0));
+    }
     return;
   }
 
-  // 17: lumakey3 (low, high, feather, invert)
+  // 17: lumakey3 (low, high, feather, invert) + uP1(weighted, 0, 0, 0)
   if (uEffectId == 17) {
     vec4 c = texture(uTex, vUv);
-    vec3 rgb = c.a > 0.001 ? c.rgb / c.a : c.rgb;
-    float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-    float f = max(0.005, uP0.z);
-    float k = smoothstep(uP0.x - f, uP0.x + f, luma);
-    if (uP0.w > 0.5) k = 1.0 - k;
-    outColor = c * k;
+    vec4 straightColor = toStraight(c);
+    vec3 weights = uP1.x > 0.5 ? vec3(0.2126, 0.7152, 0.0722) : vec3(0.3333, 0.3334, 0.3333);
+    float luma = dot(straightColor.rgb, weights);
+    float lowB = (uP0.x * (1.0 + uP0.z)) - 0.001;
+    float lowA = lowB - max(uP0.z, 0.00001);
+    float highA = (uP0.y * (1.0 + uP0.z) - uP0.z) + 0.001;
+    float highB = highA + max(uP0.z, 0.00001);
+    float lowBlend = smoothstep(lowA, lowB, luma);
+    float highBlend = 1.0 - smoothstep(highA, highB, luma);
+    float alpha = min(lowBlend, highBlend);
+    if (uP0.w > 0.5) alpha = 1.0 - alpha;
+    outColor = c * alpha;
     return;
   }
 
@@ -698,8 +832,15 @@ function mat3Transform(
   return mat3Mul(tToCenter, mat3Mul(rot, mat3Mul(scale, pivotShift)));
 }
 
+function triangle(x: number): number {
+  const f = ((x % 1) + 1) % 1;
+  return 1 - 4 * Math.abs(f - 0.5);
+}
+
 function blendModeToInt(mode: AmBlendMode): number {
   switch (mode) {
+    case "mask":
+      return 9;
     case "screen":
       return 1;
     case "linear-dodge":
@@ -764,6 +905,10 @@ export class AmWebGLRenderer {
   // Lokasi uniform di-cache per program: getUniformLocation tiap frame itu mahal
   // dan bikin GC jalan terus di Android.
   private uniformCache = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
+  // Layer transform for the effect currently being run, so shaders can use
+  // AM's acLayerNorm / acLayerToScreen coordinates instead of raw screen UV.
+  private effectLayerMat: number[] = mat3Identity();
+  private effectLayerInv: number[] = mat3Identity();
 
   private uLoc(prog: WebGLProgram, name: string): WebGLUniformLocation | null {
     let map = this.uniformCache.get(prog);
@@ -1002,47 +1147,61 @@ export class AmWebGLRenderer {
       const tSec = tMs / 1000;
       for (const eff of layer.effects) {
         if (eff.hidden) continue;
-        if (eff.id === "com.alightcreative.effects.oscillate3" || eff.id === "com.alightcreative.effects.oscillate") {
+        if (eff.id === "com.alightcreative.effects.oscillate3") {
+          const freq = evaluateAnyProp(eff.props.freq, normT, 2);
+          const mag = evaluateAnyProp(eff.props.mag, normT, 25);
+          const angle = (evaluateAnyProp(eff.props.angle, normT, 45) * Math.PI) / 180;
+          const phase = evaluateAnyProp(eff.props.phase, normT, 0);
+          const waveType = evaluateAnyProp(eff.props.type, normT, 0);
+          const dx = Math.sin((90 * Math.PI) / 180 - angle);
+          const dy = Math.cos((90 * Math.PI) / 180 - angle);
+          const arg = freq * 2 + phase * 2;
+          const wave = waveType >= 0.5 ? triangle(arg / 2 + phase) : Math.sin(arg * Math.PI);
+          tx += dx * mag * wave;
+          ty += dy * mag * wave;
+        } else if (eff.id === "com.alightcreative.effects.oscillate") {
           const freq = evaluateAnyProp(eff.props.freq, normT, 1);
           const mag = evaluateAnyProp(eff.props.mag, normT, 0);
           const angle = (evaluateAnyProp(eff.props.angle, normT, 0) * Math.PI) / 180;
-          const phase = evaluateAnyProp(eff.props.phase, normT, 0);
           const waveType = evaluateAnyProp(eff.props.type, normT, 0);
-          const cyc = (tSec * freq + phase) % 1;
-          const tri = 1 - 4 * Math.abs(Math.round(cyc - 0.25) - (cyc - 0.25));
-          const wave = waveType >= 0.5 ? tri : Math.sin((tSec * freq + phase) * Math.PI * 2);
-          const v = wave * mag;
-          tx += Math.cos(angle) * v;
-          ty += Math.sin(angle) * v;
+          const t = normT * (dur / 1000) * freq;
+          const wave = waveType >= 0.5 ? triangle(t / 2) : Math.sin(t * Math.PI);
+          tx += Math.sin(angle) * mag * wave;
+          ty += Math.cos(angle) * mag * wave;
         } else if (eff.id === "com.alightcreative.effects.shake2") {
-          const mag = evaluateAnyProp(eff.props.mag, normT, 0);
+          const mag = evaluateAnyProp(eff.props.mag, normT, 50);
           const freq = evaluateAnyProp(eff.props.freq, normT, 2);
-          const angle = (evaluateAnyProp(eff.props.angle, normT, 0) * Math.PI) / 180;
+          const angle = (evaluateAnyProp(eff.props.angle, normT, 45) * Math.PI) / 180;
           const seed = evaluateAnyProp(eff.props.seed, normT, 0);
-          const evolution = evaluateAnyProp(eff.props.evolution, normT, 0);
+          const evolution = evaluateAnyProp(eff.props.evolution, normT, 0) + freq;
           const slack = evaluateAnyProp(eff.props.slack, normT, 0.25);
-          const n = (x: number) => {
-            const s = Math.sin(x * 12.9898 + seed * 78.233) * 43758.5453;
-            return (s - Math.floor(s)) * 2 - 1;
-          };
-          const t = tSec * freq + evolution;
-          const dx = n(t * 1.7) * mag;
-          const dy = n(t * 2.3 + 11.1) * mag * (1 - Math.min(0.95, Math.max(0, slack)));
+          const zshake = evaluateAnyProp(eff.props.zshake, normT, 0);
+          const dx = simplexNoise3(evolution, seed * 49235.319798, 0) * mag;
+          const dy = simplexNoise3(evolution + 7468.329, seed * 19337.940385, 0) * mag * slack;
+          const dz = simplexNoise3(evolution + 14192.277, seed * 71401.168533, 0) * zshake;
           const ca = Math.cos(angle);
           const sa = Math.sin(angle);
           tx += dx * ca - dy * sa;
           ty += dx * sa + dy * ca;
-        } else if (eff.id === "com.alightcreative.effects.swing2" || eff.id === "com.alightcreative.effects.swing") {
-          const a1 = evaluateAnyProp(eff.props.a1, normT, 0);
-          const a2 = evaluateAnyProp(eff.props.a2, normT, 0);
-          const freq = evaluateAnyProp(eff.props.freq, normT, 1);
+          void dz;
+        } else if (eff.id === "com.alightcreative.effects.swing2") {
+          const a1 = evaluateAnyProp(eff.props.a1, normT, -30);
+          const a2 = evaluateAnyProp(eff.props.a2, normT, 30);
+          const freq = evaluateAnyProp(eff.props.freq, normT, 2);
           const phase = evaluateAnyProp(eff.props.phase, normT, 0);
           const waveType = evaluateAnyProp(eff.props.type, normT, 0);
-          const cyc = (tSec * freq + phase) % 1;
-          const tri = 1 - 4 * Math.abs(Math.round(cyc - 0.25) - (cyc - 0.25));
-          const sVal = waveType >= 0.5 ? tri : Math.sin((tSec * freq + phase) * Math.PI * 2);
-          const w = 0.5 + 0.5 * sVal;
-          rot += a1 + (a2 - a1) * w;
+          const arg = freq + phase;
+          const m = waveType >= 0.5 ? triangle(arg / 2) : Math.sin(arg * Math.PI);
+          rot += (a2 - a1) * ((m + 1) / 2) + a1;
+        } else if (eff.id === "com.alightcreative.effects.swing") {
+          const a1 = evaluateAnyProp(eff.props.a1, normT, -30);
+          const a2 = evaluateAnyProp(eff.props.a2, normT, 30);
+          const freq = evaluateAnyProp(eff.props.freq, normT, 2);
+          const phase = evaluateAnyProp(eff.props.phase, normT, 0);
+          const waveType = evaluateAnyProp(eff.props.type, normT, 0);
+          const arg = normT * (dur / 1000) * freq + phase;
+          const m = waveType >= 0.5 ? triangle(arg / 2) : Math.sin(arg * Math.PI);
+          rot += (a2 - a1) * ((m + 1) / 2) + a1;
         } else if (eff.id === "com.alightcreative.effects.transform") {
           const off = eff.props.offset ? evaluateVecProp(eff.props.offset as never, normT) : [0, 0];
           const esc = evaluateAnyProp(eff.props.scale, normT, 1);
@@ -1068,29 +1227,36 @@ export class AmWebGLRenderer {
           const c = Math.cos((angle * Math.PI) / 180);
           sx *= c;
         } else if (eff.id === "com.alightcreative.effects.pulsate2") {
-          const minS = evaluateAnyProp(eff.props.minsize, normT, 1);
-          const maxS = evaluateAnyProp(eff.props.maxsize, normT, 1.05);
+          const minS = evaluateAnyProp(eff.props.minsize, normT, 0.9);
+          const maxS = evaluateAnyProp(eff.props.maxsize, normT, 1.1);
           const freq = evaluateAnyProp(eff.props.freq, normT, 2);
           const phase = evaluateAnyProp(eff.props.phase, normT, 0);
-          const w = 0.5 + 0.5 * Math.sin((tSec * freq + phase) * Math.PI * 2);
-          const ps = minS + (maxS - minS) * w;
+          const waveType = evaluateAnyProp(eff.props.type, normT, 0);
+          const arg = freq + phase;
+          const m = waveType >= 0.5 ? triangle(arg / 2) : Math.sin(arg * Math.PI);
+          const ps = (maxS - minS) * ((m + 1) / 2) + minS;
           sx *= ps;
           sy *= ps;
         } else if (eff.id === "com.alightcreative.effects.spin") {
           const rpm = evaluateAnyProp(eff.props.rpm, normT, 0);
           rot += rpm * 6.0 * tSec;
         } else if (eff.id === "com.alightcreative.effects.randomdisplace") {
-          const mag = evaluateAnyProp(eff.props.mag, normT, 0);
-          if (mag > 0.001) {
-            const evo = evaluateAnyProp(eff.props.evolution, normT, 0);
-            const seed = evaluateAnyProp(eff.props.seed, normT, 0);
-            const scatter = evaluateAnyProp(eff.props.scatter, normT, 0.5);
-            const tVal = evo * (1.2 + scatter * 2.5) + seed * 13.37;
-            const dx = (Math.sin(tVal * 3.7 + 1.1) * 0.6 + Math.cos(tVal * 7.3 + 2.4) * 0.4) * mag;
-            const dy = (Math.cos(tVal * 4.1 + 0.7) * 0.6 + Math.sin(tVal * 6.9 + 3.1) * 0.4) * mag;
-            tx += dx;
-            ty += dy;
-          }
+          const mag = evaluateAnyProp(eff.props.mag, normT, 50);
+          const evo = evaluateAnyProp(eff.props.evolution, normT, 0);
+          const seed = evaluateAnyProp(eff.props.seed, normT, 0);
+          const scatter = evaluateAnyProp(eff.props.scatter, normT, 0.5);
+          const dx = simplexNoise3(
+            (tx * scatter) / 50 + seed * 54623.245,
+            (ty * scatter) / 500,
+            evo + seed * 49235.319798,
+          );
+          const dy = simplexNoise3(
+            (tx * scatter) / 50,
+            (ty * scatter) / 500 + seed * 8723.5647,
+            evo + 7468.329 + seed * 19337.940385,
+          );
+          tx += dx * mag;
+          ty += dy * mag;
         }
       }
 
@@ -1105,7 +1271,6 @@ export class AmWebGLRenderer {
     // Alight Motion renders layers bottom-to-top in XML document order (later layers on top)
     for (const layer of scene.layers) {
       if (layer.hidden || layer.kind === "nullobj") continue;
-      if (layer.blending === "mask") continue;
       if (timeMs < layer.startTime || timeMs > layer.endTime) continue;
 
       const dur = Math.max(1, layer.endTime - layer.startTime);
@@ -1122,18 +1287,20 @@ export class AmWebGLRenderer {
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
 
-      if (hasLift) {
-        // Copy background from current targetFbo into fboLayerA
-        gl.useProgram(this.effectProg);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, targetFbo.tex);
-        gl.uniform1i(this.uLoc(this.effectProg, "uTex"), 0);
-        gl.uniform1i(this.uLoc(this.effectProg, "uEffectId"), 0);
-        gl.bindVertexArray(this.quadVao);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      } else {
-        this.drawLayerGeometry(layer, normT, timeMs, mat, opacity, scaleX, scaleY, targetFbo.width, targetFbo.height);
-      }
+      // A lift (Copy Background) layer samples what is already behind it, but
+      // still goes through the layer's own shape/transform/opacity.
+      this.drawLayerGeometry(
+        layer,
+        normT,
+        timeMs,
+        mat,
+        opacity,
+        scaleX,
+        scaleY,
+        targetFbo.width,
+        targetFbo.height,
+        hasLift ? targetFbo.tex : null,
+      );
 
       let curSrc = this.fboLayerA;
       let curDst = this.fboLayerB;
@@ -1176,7 +1343,7 @@ export class AmWebGLRenderer {
       gl.bindTexture(gl.TEXTURE_2D, curSrc.tex);
       gl.uniform1i(this.uLoc(this.compositeProg, "uSrc"), 1);
       gl.uniform1i(this.uLoc(this.compositeProg, "uBlendMode"), blendModeToInt(layer.blending));
-      gl.uniform1f(this.uLoc(this.compositeProg, "uLayerOpacity"), hasLift ? opacity : 1.0);
+      gl.uniform1f(this.uLoc(this.compositeProg, "uLayerOpacity"), 1.0);
       gl.bindVertexArray(this.quadVao);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
@@ -1202,6 +1369,7 @@ export class AmWebGLRenderer {
     scaleY: number,
     resW: number,
     resH: number,
+    liftTex: WebGLTexture | null = null,
   ) {
     const gl = this.gl;
     let w = 200;
@@ -1216,6 +1384,7 @@ export class AmWebGLRenderer {
     let useGradient = false;
     let shapeKind = 0;
     let roundness = 0;
+    let screenSample = 0;
 
     if (layer.kind === "shape") {
       const s = layer as AmShapeLayer;
@@ -1230,15 +1399,15 @@ export class AmWebGLRenderer {
         roundness = s.roundness || 24;
       }
       if (s.fillType === "media") {
-        if (!s.slotId) {
+        if (!s.slotId && !liftTex) {
           return;
         }
-        if (this.slotTextures.has(s.slotId)) {
+        if (s.slotId && this.slotTextures.has(s.slotId)) {
           const entry = this.slotTextures.get(s.slotId)!;
           tex = entry.tex;
           texW = entry.src.width;
           texH = entry.src.height;
-        } else {
+        } else if (s.slotId) {
           tex = this.getOrCreatePlaceholderTexture(s.slotId);
           texW = 720;
           texH = 1280;
@@ -1248,7 +1417,7 @@ export class AmWebGLRenderer {
         color = s.gradientStartColor ?? [0, 0, 0, 0];
         gradEnd = s.gradientEndColor ?? [0, 0, 0, 0.85];
         gradAngle = ((s.gradientAngle ?? 90) * Math.PI) / 180;
-      } else if (s.fillType === "none") {
+      } else if (s.fillType === "none" && !liftTex) {
         return;
       }
     } else if (layer.kind === "text") {
@@ -1277,9 +1446,18 @@ export class AmWebGLRenderer {
       texH = h;
     }
 
+    if (liftTex) {
+      tex = liftTex;
+      texW = resW;
+      texH = resH;
+      screenSample = 1;
+    }
+
     const sizeMat = [w * 0.5, 0, 0, 0, h * 0.5, 0, 0, 0, 1];
     const sceneScaleMat = [scaleX, 0, 0, 0, scaleY, 0, 0, 0, 1];
     const finalMat = mat3Mul(sceneScaleMat, mat3Mul(mat, sizeMat));
+    this.effectLayerMat = finalMat;
+    this.effectLayerInv = mat3Invert(finalMat);
 
     // Aspect-ratio cover/contain UV rect (flip Y for OpenGL FBO embedScene textures)
     let uvRect = layer.kind === "embedScene" ? [0, 1, 1, -1] : [0, 0, 1, 1];
@@ -1326,6 +1504,7 @@ export class AmWebGLRenderer {
     gl.uniform4f(this.uLoc(this.layerProg, "uUvRect"), uvRect[0], uvRect[1], uvRect[2], uvRect[3]);
     gl.uniform1i(this.uLoc(this.layerProg, "uTileOn"), tileOn);
     gl.uniform4f(this.uLoc(this.layerProg, "uTileParams"), tileParams[0], tileParams[1], tileParams[2], tileParams[3]);
+    gl.uniform1i(this.uLoc(this.layerProg, "uScreenSample"), screenSample);
 
     if (tex) {
       gl.activeTexture(gl.TEXTURE0);
@@ -1399,14 +1578,27 @@ export class AmWebGLRenderer {
       }
       case "com.alightcreative.effects.wavewarp2": {
         effectCode = 2;
+        const a1 = (evaluateAnyProp(eff.props.a1d, normT, 0) * Math.PI) / 180;
+        const a2 = a1 + (evaluateAnyProp(eff.props.a2d, normT, 90) * Math.PI) / 180;
         p0 = [
           evaluateAnyProp(eff.props.phase, normT, 0),
-          (evaluateAnyProp(eff.props.a1d, normT, 0) * Math.PI) / 180,
-          evaluateAnyProp(eff.props.m1, normT, 4),
-          evaluateAnyProp(eff.props.m2, normT, 1),
+          a1,
+          evaluateAnyProp(eff.props.m1, normT, 20),
+          evaluateAnyProp(eff.props.m2, normT, 4),
         ];
-        const a2d = (evaluateAnyProp(eff.props.a2d, normT, 90) * Math.PI) / 180;
-        this.runEffectPass(effectCode, p0, src, dst, [a2d, 0, 0, 0]);
+        this.runEffectPass(
+          effectCode,
+          p0,
+          src,
+          dst,
+          [
+            a2,
+            evaluateAnyProp(eff.props.damping, normT, 0),
+            evaluateAnyProp(eff.props.dampingSpace, normT, 0),
+            evaluateAnyProp(eff.props.dampingOrigin, normT, 0.5),
+          ],
+          [evaluateAnyProp(eff.props.screenSpace, normT, 0), 0, 0, 0],
+        );
         return true;
       }
       case "com.alightcreative.effects.circularripple2": {
@@ -1436,9 +1628,9 @@ export class AmWebGLRenderer {
         effectCode = 5;
         p0 = [
           evaluateAnyProp(eff.props.offset, normT, 0),
-          0,
+          evaluateAnyProp(eff.props.type, normT, 0),
+          evaluateAnyProp(eff.props.blendMode, normT, 0),
           evaluateAnyProp(eff.props.alpha, normT, 1),
-          0,
         ];
         break;
       }
@@ -1477,10 +1669,10 @@ export class AmWebGLRenderer {
       case "com.alightcreative.effects.rgbsep": {
         effectCode = 8;
         p0 = [
-          evaluateAnyProp(eff.props.strength, normT, 0),
+          evaluateAnyProp(eff.props.strength, normT, 0.15),
           (evaluateAnyProp(eff.props.angle, normT, 0) * Math.PI) / 180,
-          0,
-          0,
+          evaluateAnyProp(eff.props.centerChannel, normT, 1),
+          evaluateAnyProp(eff.props.mode, normT, 2),
         ];
         break;
       }
@@ -1517,12 +1709,23 @@ export class AmWebGLRenderer {
       case "com.alightcreative.effects.vignette": {
         effectCode = 13;
         p0 = [
-          evaluateAnyProp(eff.props.scale, normT, 1.3),
-          evaluateAnyProp(eff.props.strength, normT, 0.5),
-          evaluateAnyProp(eff.props.feather, normT, 0.8),
-          evaluateAnyProp(eff.props.roundness, normT, 0.6),
+          evaluateAnyProp(eff.props.scale, normT, 0.95),
+          evaluateAnyProp(eff.props.strength, normT, 0.8),
+          evaluateAnyProp(eff.props.feather, normT, 0.5),
+          evaluateAnyProp(eff.props.roundness, normT, 1.5),
         ];
-        break;
+        const overlay = eff.props.overlaycolor
+          ? evaluateVecProp(eff.props.overlaycolor as never, normT)
+          : [0, 0, 0, 1];
+        this.runEffectPass(
+          effectCode,
+          p0,
+          src,
+          dst,
+          [overlay[0] ?? 0, overlay[1] ?? 0, overlay[2] ?? 0, evaluateAnyProp(eff.props.tint, normT, 0.2)],
+          [evaluateAnyProp(eff.props.punchout, normT, 0), 0, 0, 0],
+        );
+        return true;
       }
       case "com.alightcreative.effects.wipe2": {
         effectCode = 14;
@@ -1549,7 +1752,13 @@ export class AmWebGLRenderer {
           0,
           0,
         ];
-        break;
+        this.runEffectPass(effectCode, p0, src, dst, [0, 0, 0, 0], [
+          evaluateAnyProp(eff.props.contentOnly, normT, 0),
+          0,
+          0,
+          0,
+        ]);
+        return true;
       }
       case "com.alightcreative.effects.lumakey3": {
         effectCode = 17;
@@ -1559,7 +1768,13 @@ export class AmWebGLRenderer {
           evaluateAnyProp(eff.props.feather, normT, 0.05),
           evaluateAnyProp(eff.props.invert, normT, 0),
         ];
-        break;
+        this.runEffectPass(effectCode, p0, src, dst, [
+          evaluateAnyProp(eff.props.weighted, normT, 1),
+          0,
+          0,
+          0,
+        ]);
+        return true;
       }
       case "com.alightcreative.effects.swirl4": {
         effectCode = 18;
@@ -1712,6 +1927,7 @@ export class AmWebGLRenderer {
     src: FboTarget,
     dst: FboTarget,
     p1: number[] = [0, 0, 0, 0],
+    p2: number[] = [0, 0, 0, 0],
   ) {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
@@ -1721,9 +1937,13 @@ export class AmWebGLRenderer {
     gl.bindTexture(gl.TEXTURE_2D, src.tex);
     gl.uniform1i(this.uLoc(this.effectProg, "uTex"), 0);
     gl.uniform2f(this.uLoc(this.effectProg, "uTexel"), 1 / src.width, 1 / src.height);
+    gl.uniform2f(this.uLoc(this.effectProg, "uResolution"), dst.width, dst.height);
+    gl.uniformMatrix3fv(this.uLoc(this.effectProg, "uLayerInv"), false, this.effectLayerInv);
+    gl.uniformMatrix3fv(this.uLoc(this.effectProg, "uLayerMat"), false, this.effectLayerMat);
     gl.uniform1i(this.uLoc(this.effectProg, "uEffectId"), effectCode);
     gl.uniform4f(this.uLoc(this.effectProg, "uP0"), p0[0], p0[1], p0[2], p0[3]);
     gl.uniform4f(this.uLoc(this.effectProg, "uP1"), p1[0], p1[1], p1[2], p1[3]);
+    gl.uniform4f(this.uLoc(this.effectProg, "uP2"), p2[0], p2[1], p2[2], p2[3]);
     gl.bindVertexArray(this.quadVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
