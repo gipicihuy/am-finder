@@ -948,7 +948,7 @@ export function PresetFeed({
     if (total > 0 && active >= total - 3) onNeedMore();
   }, [active, total, loadingMore, onNeedMore]);
 
-  const [saveToast, setSaveToast] = useState<{ id: number; saved: boolean } | null>(null);
+  const [saveToast, setSaveToast] = useState<{ id: number; saved: boolean; lift: number } | null>(null);
   const saveToastTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(saveToastTimer.current), []);
 
@@ -970,7 +970,9 @@ export function PresetFeed({
       );
       setSavedUrls((prev) => ({ ...prev, [url]: next }));
       window.clearTimeout(saveToastTimer.current);
-      setSaveToast({ id: Date.now(), saved: next });
+      const panel = document.querySelector<HTMLElement>(".feed-menu");
+      const lift = panel ? Math.round(panel.getBoundingClientRect().height) + 14 : 0;
+      setSaveToast({ id: Date.now(), saved: next, lift });
       saveToastTimer.current = window.setTimeout(() => setSaveToast(null), 2400);
     },
     [items],
@@ -1271,7 +1273,13 @@ export function PresetFeed({
       {sheet ? <PresetSheet sheet={sheet} handle={sheetItem?.handle} onClosed={() => setSheet(null)} /> : null}
 
       {saveToast ? (
-        <div className="feed-toast" role="status" aria-live="polite" key={saveToast.id}>
+        <div
+          className="feed-toast"
+          role="status"
+          aria-live="polite"
+          key={saveToast.id}
+          style={saveToast.lift ? ({ "--feed-toast-bottom": `${saveToast.lift}px` } as React.CSSProperties) : undefined}
+        >
           <svg className={saveToast.saved ? "feed-toast-check" : "feed-toast-check is-removed"} width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <circle className="feed-toast-ring" cx="12" cy="12" r="10" />
             <path className="feed-toast-tick" d={saveToast.saved ? "m7.5 12.5 3 3 6-6.5" : "m8 8 8 8m0-8-8 8"} />
