@@ -144,6 +144,7 @@ in vec2 vUv;
 uniform sampler2D uDst;
 uniform sampler2D uSrc;
 uniform int uBlendMode;
+uniform float uLayerOpacity;
 out vec4 outColor;
 
 vec3 blendOverlay(vec3 b, vec3 s) {
@@ -152,7 +153,7 @@ vec3 blendOverlay(vec3 b, vec3 s) {
 
 void main() {
   vec4 dst = texture(uDst, vUv);
-  vec4 src = texture(uSrc, vUv);
+  vec4 src = texture(uSrc, vUv) * uLayerOpacity;
   float sa = clamp(src.a, 0.0, 1.0);
   if (sa <= 0.0001) {
     outColor = dst;
@@ -932,6 +933,7 @@ export class AmWebGLRenderer {
       gl.bindTexture(gl.TEXTURE_2D, curSrc.tex);
       gl.uniform1i(gl.getUniformLocation(this.compositeProg, "uSrc"), 1);
       gl.uniform1i(gl.getUniformLocation(this.compositeProg, "uBlendMode"), blendModeToInt(layer.blending));
+      gl.uniform1f(gl.getUniformLocation(this.compositeProg, "uLayerOpacity"), hasLift ? opacity : 1.0);
       gl.bindVertexArray(this.quadVao);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
@@ -985,13 +987,16 @@ export class AmWebGLRenderer {
         roundness = s.roundness || 24;
       }
       if (s.fillType === "media") {
-        if (s.slotId && this.slotTextures.has(s.slotId)) {
+        if (!s.slotId) {
+          return;
+        }
+        if (this.slotTextures.has(s.slotId)) {
           const entry = this.slotTextures.get(s.slotId)!;
           tex = entry.tex;
           texW = entry.src.width;
           texH = entry.src.height;
         } else {
-          tex = this.getOrCreatePlaceholderTexture(s.slotId || s.id);
+          tex = this.getOrCreatePlaceholderTexture(s.slotId);
           texW = 720;
           texH = 1280;
         }

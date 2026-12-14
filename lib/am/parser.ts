@@ -260,7 +260,7 @@ function parseSceneElement(
     if (tag === "shape") {
       const shapeType = child.getAttribute("s") || ".rect";
       const fillType = (child.getAttribute("fillType") || "color") as AmShapeLayer["fillType"];
-      const fillImage = child.getAttribute("fillImage") || null;
+      const fillImage = child.getAttribute("fillImage") || child.getAttribute("fillVideo") || null;
       const mediaFillMode = child.getAttribute("mediaFillMode") === "fit" ? "fit" : "fill";
       const fillColorEl = findDirectChild(child, "fillColor");
       const fillColor = parseAmColor(fillColorEl?.getAttribute("value"), [0, 0, 0, 0]);
