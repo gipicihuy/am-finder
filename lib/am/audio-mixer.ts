@@ -10,6 +10,8 @@ export class AmAudioMixer {
   private tracks: DecodedTrack[] = [];
   private activeSources: AudioBufferSourceNode[] = [];
   private disposed = false;
+  private muted = false;
+  private playSeq = 0;
 
   public async loadTracks(
     audioTracks: AmAudioTrack[],
@@ -56,7 +58,7 @@ export class AmAudioMixer {
           });
         }
       } catch {
-        // Optional fallback
+        // Optional fallback (may be blocked by CORS on external CDN)
       }
     }
     return this.tracks.length > 0;
@@ -66,12 +68,41 @@ export class AmAudioMixer {
     return this.tracks.length > 0;
   }
 
-  public async playFrom(timeMs: number) {
-    if (this.disposed || !this.ctx || this.tracks.length === 0) return;
-    this.stop();
+  public isSuspended(): boolean {
+    return Boolean(this.ctx && this.ctx.state === "suspended");
+  }
+
+  public isMuted(): boolean {
+    return this.muted;
+  }
+
+  public setMuted(muted: boolean) {
+    this.muted = muted;
+    if (muted) {
+      this.stop();
+    }
+  }
+
+  public async unlock(): Promise<void> {
+    if (!this.ctx) return;
     if (this.ctx.state === "suspended") {
       await this.ctx.resume().catch(() => {});
     }
+  }
+
+  public async playFrom(timeMs: number) {
+    const seq = ++this.playSeq;
+    this.stopSourcesOnly();
+    if (this.disposed || this.muted || !this.ctx || this.tracks.length === 0) return;
+
+    if (this.ctx.state === "suspended") {
+      await this.ctx.resume().catch(() => {});
+    }
+    if (seq !== this.playSeq || this.disposed || this.muted || !this.ctx) return;
+    if (this.ctx.state === "suspended") return;
+
+    // Ensure no stale sources exist before starting new batch
+    this.stopSourcesOnly();
     const now = this.ctx.currentTime;
 
     for (const { track, buffer } of this.tracks) {
@@ -94,6 +125,11 @@ export class AmAudioMixer {
   }
 
   public stop() {
+    this.playSeq += 1;
+    this.stopSourcesOnly();
+  }
+
+  private stopSourcesOnly() {
     for (const s of this.activeSources) {
       try {
         s.stop();

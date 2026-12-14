@@ -91,6 +91,8 @@ export function DemoWebRendererPage() {
   const [slotPreviews, setSlotPreviews] = useState<Record<string, string>>({});
   const [slotError, setSlotError] = useState("");
   const [playing, setPlaying] = useState(false);
+  const [hasAudio, setHasAudio] = useState(false);
+  const [audioMuted, setAudioMuted] = useState(false);
   const [currentMs, setCurrentMs] = useState(0);
   const [resolution, setResolution] = useState<ExportResolution>("720p");
   const [exporting, setExporting] = useState(false);
@@ -175,8 +177,9 @@ export function DemoWebRendererPage() {
           // Skip broken embedded asset
         }
       }
-      await audioMixer.loadTracks(project.scene.audioTracks, project.assets, fallbackAudioUrl || null);
+      const loadedAudio = await audioMixer.loadTracks(project.scene.audioTracks, project.assets, fallbackAudioUrl || null);
       if (!disposed) {
+        setHasAudio(loadedAudio);
         renderer.render(project, 0);
         const prefersReduced =
           typeof window !== "undefined" &&
@@ -185,6 +188,9 @@ export function DemoWebRendererPage() {
           playStartTimeMsRef.current = 0;
           playStartWallRef.current = performance.now();
           setPlaying(true);
+          if (loadedAudio && audioMixer.isSuspended()) {
+            setAudioMuted(true);
+          }
         }
       }
     })();
@@ -259,6 +265,33 @@ export function DemoWebRendererPage() {
       audioMixerRef.current?.stop();
     };
   }, [playing, project, exporting]);
+
+  const handleToggleAudio = useCallback(async () => {
+    const mixer = audioMixerRef.current;
+    if (!mixer || !hasAudio) return;
+    await mixer.unlock();
+    if (audioMuted || mixer.isSuspended()) {
+      mixer.setMuted(false);
+      setAudioMuted(false);
+      if (playing) {
+        void mixer.playFrom(timeMsRef.current);
+      }
+    } else {
+      mixer.setMuted(true);
+      setAudioMuted(true);
+    }
+  }, [audioMuted, hasAudio, playing]);
+
+  const handleTogglePlay = useCallback(async () => {
+    const mixer = audioMixerRef.current;
+    if (mixer) {
+      await mixer.unlock();
+      if (!audioMuted && mixer.isMuted()) {
+        mixer.setMuted(false);
+      }
+    }
+    setPlaying((p) => !p);
+  }, [audioMuted]);
 
   const handleSeek = useCallback(
     (nextMs: number) => {
@@ -456,7 +489,7 @@ export function DemoWebRendererPage() {
               <button
                 type="button"
                 className="web-render-play-btn"
-                onClick={() => setPlaying((p) => !p)}
+                onClick={() => void handleTogglePlay()}
                 disabled={exporting}
                 aria-label={playing ? wr.pause : wr.play}
               >
@@ -471,7 +504,26 @@ export function DemoWebRendererPage() {
                   </svg>
                 )}
               </button>
-              <span className="web-render-fps-tag">{project.scene.fps}fps</span>
+              <button
+                type="button"
+                className="web-render-audio-btn"
+                onClick={() => void handleToggleAudio()}
+                disabled={!hasAudio || exporting}
+                aria-label={audioMuted ? "Unmute" : "Mute"}
+              >
+                {audioMuted || !hasAudio ? (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+                    <path d="m22 9-6 6M16 9l6 6" />
+                  </svg>
+                ) : (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                  </svg>
+                )}
+              </button>
             </div>
 
             {exporting ? (
