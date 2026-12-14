@@ -103,7 +103,8 @@ function findDirectChildren(parent: Element, tagName: string): Element[] {
 
 function parseTransform(el: Element, sceneW: number, sceneH: number): AmTransform {
   const tr = findDirectChild(el, "transform");
-  const defaultLoc = [sceneW / 2, sceneH / 2, 0];
+  const hasParent = Boolean(el.getAttribute("parent"));
+  const defaultLoc = hasParent ? [0, 0, 0] : [sceneW / 2, sceneH / 2, 0];
   if (!tr) {
     return {
       location: { type: "vec3", value: defaultLoc, keyframes: [] },

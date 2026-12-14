@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { DemoRenderProvider, type DemoRenderTarget } from "@/components/DemoRenderContext";
-import { DemoWebRendererModal } from "@/components/DemoWebRendererModal";
 import { Finder } from "@/components/Finder";
 import { PustakaView } from "@/components/PustakaView";
 import { LiquidTabBar, type LiquidTabDefinition } from "@/components/LiquidTabBar";
@@ -139,9 +139,21 @@ const LABEL_KEYS: Record<NavId, "viaUrl" | "find" | "jelajah" | "history"> = {
 
 export function DemoBottomNavView() {
   const ui = useUi();
+  const router = useRouter();
   const [active, setActive] = useState<NavId>("url");
-  const [renderTarget, setRenderTarget] = useState<DemoRenderTarget | null>(null);
   const jelajahReturnRef = useRef<NavId>("url");
+
+  const openWebRenderer = useCallback(
+    (target: DemoRenderTarget) => {
+      const qs = new URLSearchParams();
+      qs.set("url", target.preset.url);
+      qs.set("type", target.preset.type === "xml" ? "xml" : "5mb");
+      if (target.creatorHandle) qs.set("creator", target.creatorHandle);
+      if (target.fallbackAudioUrl) qs.set("audio", target.fallbackAudioUrl);
+      router.push(`/demo-nav/render?${qs.toString()}`);
+    },
+    [router],
+  );
 
   // Nama tab sama persis dengan menu am-finder (Via URL / Cari Preset / Pustaka).
   const tabs = useMemo<LiquidTabDefinition[]>(
@@ -155,7 +167,7 @@ export function DemoBottomNavView() {
   );
 
   return (
-    <DemoRenderProvider value={{ openWebRenderer: setRenderTarget }}>
+    <DemoRenderProvider value={{ openWebRenderer }}>
     <div className="demo-nav-page">
       {active === "jelajah" ? (
         <JelajahView
@@ -199,9 +211,6 @@ export function DemoBottomNavView() {
         active={NAV_IDS.indexOf(active)}
         onChange={(index) => setActive(NAV_IDS[index])}
       />
-      {renderTarget ? (
-        <DemoWebRendererModal target={renderTarget} onClose={() => setRenderTarget(null)} />
-      ) : null}
     </div>
     </DemoRenderProvider>
   );

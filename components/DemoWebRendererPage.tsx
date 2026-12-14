@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useUi } from "@/components/LocaleProvider";
-import type { DemoRenderTarget } from "@/components/DemoRenderContext";
 import { getSecurityToken, withSecurityToken } from "@/lib/anti-scrape-client";
 import { AmAudioMixer } from "@/lib/am/audio-mixer";
 import { exportPresetVideo, type ExportResolution } from "@/lib/am/exporter";
@@ -64,15 +64,16 @@ async function loadMediaSourceFromUrl(
   };
 }
 
-export function DemoWebRendererModal({
-  target,
-  onClose,
-}: {
-  target: DemoRenderTarget;
-  onClose: () => void;
-}) {
+export function DemoWebRendererPage() {
   const ui = useUi();
   const wr = ui.webRender;
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const presetUrl = searchParams.get("url") || "";
+  const presetType = searchParams.get("type") === "xml" ? "xml" : "5mb";
+  const creatorHandle = searchParams.get("creator") || "";
+  const fallbackAudioUrl = searchParams.get("audio") || "";
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<AmWebGLRenderer | null>(null);
@@ -96,8 +97,12 @@ export function DemoWebRendererModal({
   const [exportPct, setExportPct] = useState(0);
   const [exportNote, setExportNote] = useState("");
 
-  // Load & parse preset via secured server route
   useEffect(() => {
+    if (!presetUrl) {
+      setLoading(false);
+      setLoadError(wr.loadError);
+      return;
+    }
     let cancelled = false;
     const ac = new AbortController();
 
@@ -107,7 +112,7 @@ export function DemoWebRendererModal({
         setLoadError("");
         const token = await getSecurityToken();
         const apiUrl = withSecurityToken(
-          `/api/preset-data?url=${encodeURIComponent(target.preset.url)}&type=${encodeURIComponent(target.preset.type)}`,
+          `/api/preset-data?url=${encodeURIComponent(presetUrl)}&type=${encodeURIComponent(presetType)}`,
           token,
         );
         const res = await fetch(apiUrl, { signal: ac.signal });
@@ -140,9 +145,8 @@ export function DemoWebRendererModal({
       cancelled = true;
       ac.abort();
     };
-  }, [target.preset.url, target.preset.type, wr.loadError]);
+  }, [presetUrl, presetType, wr.loadError]);
 
-  // Initialize WebGL renderer + default embedded assets + audio mixer
   useEffect(() => {
     if (!project || !canvasRef.current) return;
     let disposed = false;
@@ -165,7 +169,7 @@ export function DemoWebRendererModal({
           // Skip broken embedded asset
         }
       }
-      await audioMixer.loadTracks(project.scene.audioTracks, project.assets, target.fallbackAudioUrl);
+      await audioMixer.loadTracks(project.scene.audioTracks, project.assets, fallbackAudioUrl || null);
       if (!disposed) {
         renderer.render(project, 0);
         const prefersReduced =
@@ -188,9 +192,8 @@ export function DemoWebRendererModal({
       rendererRef.current = null;
       audioMixerRef.current = null;
     };
-  }, [project, target.fallbackAudioUrl]);
+  }, [project, fallbackAudioUrl]);
 
-  // Cleanup created object URLs on unmount
   useEffect(() => {
     return () => {
       for (const u of objectUrlsRef.current) {
@@ -200,7 +203,6 @@ export function DemoWebRendererModal({
     };
   }, []);
 
-  // Cancel export if tab closes mid-export
   useEffect(() => {
     const onUnload = () => {
       if (exportAbortRef.current) exportAbortRef.current.abort();
@@ -209,7 +211,6 @@ export function DemoWebRendererModal({
     return () => window.removeEventListener("beforeunload", onUnload);
   }, []);
 
-  // Playback loop (only runs rAF when playing)
   useEffect(() => {
     if (!playing || !project || !rendererRef.current || exporting) {
       if (rafRef.current !== null) {
@@ -336,7 +337,6 @@ export function DemoWebRendererModal({
     } finally {
       exportAbortRef.current = null;
       setExporting(false);
-      // Restore preview canvas size
       if (rendererRef.current && project) {
         const previewW = Math.min(720, project.scene.width);
         const previewH = Math.round((previewW / project.scene.width) * project.scene.height);
@@ -346,40 +346,35 @@ export function DemoWebRendererModal({
     }
   };
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const handleBack = () => {
+    if (window.history.length > 1) {
+      router.back();
+    } else {
+      router.push("/demo-nav");
+    }
+  };
 
   const totalMs = project ? Math.max(500, project.scene.totalTime) : 5000;
 
   return (
-    <div
-      className="web-render-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-label={wr.title}
-    >
+    <section className="web-render-page" aria-label={wr.title}>
       <header className="web-render-header">
-        <div className="web-render-title-group">
-          <h2 className="web-render-title">{project?.scene.title || wr.title}</h2>
-          {target.creatorHandle ? (
-            <p className="web-render-credit">
-              {wr.creatorCredit}: <strong>{target.creatorHandle}</strong>
-            </p>
-          ) : null}
-        </div>
         <button
           type="button"
           className="web-render-close"
-          onClick={onClose}
+          onClick={handleBack}
           aria-label={wr.close}
         >
           {wr.close}
         </button>
+        <div className="web-render-title-group">
+          <h1 className="web-render-title">{project?.scene.title || wr.title}</h1>
+          {creatorHandle ? (
+            <p className="web-render-credit">
+              {wr.creatorCredit}: <strong>{creatorHandle}</strong>
+            </p>
+          ) : null}
+        </div>
       </header>
 
       {loading ? (
@@ -489,9 +484,9 @@ export function DemoWebRendererModal({
               </div>
             ) : null}
 
-            <h3 className="web-render-slots-title">
+            <h2 className="web-render-slots-title">
               {wr.slotsTitle.replace("{count}", String(project.mediaSlots.length))}
-            </h3>
+            </h2>
             {slotError ? (
               <p className="web-render-slot-err" role="alert">
                 {slotError}
@@ -540,6 +535,6 @@ export function DemoWebRendererModal({
           </aside>
         </div>
       ) : null}
-    </div>
+    </section>
   );
 }

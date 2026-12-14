@@ -25,8 +25,8 @@ interface FboTarget {
 }
 
 const QUAD_VS = `#version 300 es
-in vec2 aPos;
-in vec2 aUv;
+layout(location = 0) in vec2 aPos;
+layout(location = 1) in vec2 aUv;
 out vec2 vUv;
 void main() {
   vUv = aUv;
@@ -34,8 +34,8 @@ void main() {
 }`;
 
 const LAYER_VS = `#version 300 es
-in vec2 aPos;
-in vec2 aUv;
+layout(location = 0) in vec2 aPos;
+layout(location = 1) in vec2 aUv;
 uniform mat3 uMatrix;
 uniform vec2 uResolution;
 out vec2 vUv;
@@ -408,6 +408,7 @@ export class AmWebGLRenderer {
   private fboLayerB: FboTarget;
   private fboComposite: FboTarget;
   private slotTextures = new Map<string, { tex: WebGLTexture; src: SlotMediaSource }>();
+  private placeholderTextures = new Map<string, WebGLTexture>();
   private textTextures = new Map<string, { tex: WebGLTexture; width: number; height: number }>();
   private embedFbos = new Map<string, FboTarget>();
   private disposed = false;
@@ -756,9 +757,12 @@ export class AmWebGLRenderer {
         shapeKind = 1;
         roundness = s.roundness || 24;
       }
-      if (s.fillType === "media" && s.slotId && this.slotTextures.has(s.slotId)) {
-        const entry = this.slotTextures.get(s.slotId)!;
-        tex = entry.tex;
+      if (s.fillType === "media") {
+        if (s.slotId && this.slotTextures.has(s.slotId)) {
+          tex = this.slotTextures.get(s.slotId)!.tex;
+        } else {
+          tex = this.getOrCreatePlaceholderTexture(s.slotId || s.id);
+        }
       } else if (s.fillType === "none") {
         return;
       }
@@ -999,6 +1003,42 @@ export class AmWebGLRenderer {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
+  private getOrCreatePlaceholderTexture(slotId: string): WebGLTexture {
+    const cached = this.placeholderTextures.get(slotId);
+    if (cached) return cached;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#1b2420";
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = "#05faa8";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(8, 8, 240, 240);
+    ctx.fillStyle = "rgba(5, 250, 168, 0.16)";
+    ctx.fillRect(24, 24, 208, 208);
+    ctx.fillStyle = "#f2f2f3";
+    ctx.font = "700 28px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const num = slotId.replace(/^slot-/, "#");
+    ctx.fillText(`Slot ${num}`, 128, 128);
+
+    const gl = this.gl;
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+    this.placeholderTextures.set(slotId, tex);
+    return tex;
+  }
+
   private getOrCreateTextTexture(layer: AmTextLayer): { tex: WebGLTexture; width: number; height: number } {
     const key = `${layer.id}:${layer.content}:${layer.fontSize}`;
     const cached = this.textTextures.get(key);
@@ -1103,6 +1143,8 @@ export class AmWebGLRenderer {
     this.embedFbos.clear();
     for (const [, entry] of this.slotTextures) gl.deleteTexture(entry.tex);
     this.slotTextures.clear();
+    for (const [, tex] of this.placeholderTextures) gl.deleteTexture(tex);
+    this.placeholderTextures.clear();
     for (const [, entry] of this.textTextures) gl.deleteTexture(entry.tex);
     this.textTextures.clear();
     gl.deleteBuffer(this.quadBuf);
