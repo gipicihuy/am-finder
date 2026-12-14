@@ -26,6 +26,13 @@ export function applyEasing(rawT: number, easingSpec?: string): number {
   const parts = easingSpec.trim().split(/\s+/);
   const kind = parts[0];
 
+  if (kind === "reverse") {
+    const inner = parts.slice(1).join(" ");
+    if (inner) {
+      return 1 - applyEasing(1 - t, inner);
+    }
+    return 1 - t;
+  }
   if (kind === "cubicBezier" && parts.length >= 5) {
     const x1 = Number(parts[1]);
     const y1 = Number(parts[2]);
@@ -38,16 +45,16 @@ export function applyEasing(rawT: number, easingSpec?: string): number {
   if (kind === "step") {
     return t >= 1 ? 1 : 0;
   }
-  if (kind === "reverse") {
-    return 1 - t;
-  }
   if (kind === "elastic") {
     if (t === 0 || t === 1) return t;
-    const p = 0.35;
+    const pRaw = Number(parts[1]);
+    const p = Number.isFinite(pRaw) && pRaw > 0.05 ? Math.min(1.5, pRaw) : 0.35;
     return Math.pow(2, -10 * t) * Math.sin(((t - p / 4) * (2 * Math.PI)) / p) + 1;
   }
   if (kind === "cyclic") {
-    return 0.5 - 0.5 * Math.cos(t * Math.PI * 2);
+    const freq = Number(parts[1]);
+    const f = Number.isFinite(freq) && freq > 0 ? freq : 1;
+    return 0.5 - 0.5 * Math.cos(t * Math.PI * 2 * f);
   }
   return t;
 }
