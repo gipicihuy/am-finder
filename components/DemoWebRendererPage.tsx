@@ -169,29 +169,30 @@ export function DemoWebRendererPage() {
     audioMixerRef.current = audioMixer;
 
     (async () => {
-      for (const slot of project.mediaSlots) {
-        if (disposed || !slot.defaultDataUrl) continue;
-        try {
-          const { source } = await loadMediaSourceFromUrl(slot.defaultDataUrl, slot.defaultMime);
-          if (!disposed) renderer.setSlotMedia(slot.slotId, source);
-        } catch {
-          // Skip broken embedded asset
-        }
-      }
-      // Render immediately with default/embedded slots, don't block playback on audio network fetch
+      // Start playback immediately so user sees motion right away
       renderer.render(project, 0);
       playStartTimeMsRef.current = 0;
       playStartWallRef.current = performance.now();
       setPlaying(true);
+
+      await Promise.all(
+        project.mediaSlots.map(async (slot) => {
+          if (disposed || !slot.defaultDataUrl) return;
+          try {
+            const { source } = await loadMediaSourceFromUrl(slot.defaultDataUrl, slot.defaultMime);
+            if (!disposed) renderer.setSlotMedia(slot.slotId, source);
+          } catch {
+            // Skip broken embedded asset
+          }
+        }),
+      );
 
       const loadedAudio = await audioMixer.loadTracks(project.scene.audioTracks, project.assets, fallbackAudioUrl || null);
       if (!disposed) {
         setHasAudio(loadedAudio);
         if (loadedAudio && !audioMixer.isMuted()) {
           await audioMixer.unlock();
-          if (!audioMixer.isSuspended()) {
-            void audioMixer.playFrom(timeMsRef.current);
-          }
+          void audioMixer.playFrom(timeMsRef.current);
         }
       }
     })();

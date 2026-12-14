@@ -145,6 +145,20 @@ export function DemoBottomNavView() {
 
   const openWebRenderer = useCallback(
     (target: DemoRenderTarget) => {
+      try {
+        const w = window as unknown as { __amfAudioCtx?: AudioContext; webkitAudioContext?: typeof AudioContext };
+        const AudioCtx = window.AudioContext || w.webkitAudioContext;
+        if (AudioCtx) {
+          if (!w.__amfAudioCtx || w.__amfAudioCtx.state === "closed") {
+            w.__amfAudioCtx = new AudioCtx();
+          }
+          if (w.__amfAudioCtx.state === "suspended") {
+            void w.__amfAudioCtx.resume().catch(() => {});
+          }
+        }
+      } catch {
+        // ignore
+      }
       const qs = new URLSearchParams();
       qs.set("url", target.preset.url);
       qs.set("type", target.preset.type === "xml" ? "xml" : "5mb");

@@ -9,9 +9,27 @@ export class AmAudioMixer {
   private ctx: AudioContext | null = null;
   private tracks: DecodedTrack[] = [];
   private activeSources: AudioBufferSourceNode[] = [];
+  private liveAudioEl: HTMLAudioElement | null = null;
+  private liveAudioTrack: AmAudioTrack | null = null;
+  private liveAudioUrl: string | null = null;
   private disposed = false;
   private muted = false;
   private playSeq = 0;
+
+  private ensureCtx(): AudioContext | null {
+    if (this.ctx) return this.ctx;
+    if (typeof window === "undefined") return null;
+    const w = window as unknown as { __amfAudioCtx?: AudioContext; webkitAudioContext?: typeof AudioContext };
+    if (w.__amfAudioCtx && w.__amfAudioCtx.state !== "closed") {
+      this.ctx = w.__amfAudioCtx;
+      return this.ctx;
+    }
+    const AudioCtx = window.AudioContext || w.webkitAudioContext;
+    if (!AudioCtx) return null;
+    this.ctx = new AudioCtx();
+    w.__amfAudioCtx = this.ctx;
+    return this.ctx;
+  }
 
   public async loadTracks(
     audioTracks: AmAudioTrack[],
@@ -19,9 +37,39 @@ export class AmAudioMixer {
     fallbackAudioUrl?: string | null,
   ): Promise<boolean> {
     if (typeof window === "undefined") return false;
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return false;
-    if (!this.ctx) this.ctx = new AudioCtx();
+    const ctx = this.ensureCtx();
+    if (!ctx) return false;
+
+    // Fast path: create HTMLAudioElement for primary track so live preview starts immediately
+    for (const tr of audioTracks) {
+      const refName = tr.src.replace(/^amproj:/, "").split("/").pop() || tr.src;
+      const asset = assets[refName] || assets[tr.src];
+      if (!asset?.dataUrl) continue;
+      if (!this.liveAudioEl) {
+        this.liveAudioUrl = asset.dataUrl;
+        this.liveAudioTrack = tr;
+        const el = new Audio(asset.dataUrl);
+        el.preload = "auto";
+        el.volume = Math.max(0, Math.min(1, tr.gain));
+        this.liveAudioEl = el;
+        break;
+      }
+    }
+    if (!this.liveAudioEl && fallbackAudioUrl) {
+      this.liveAudioUrl = fallbackAudioUrl;
+      this.liveAudioTrack = {
+        id: "fallback-audio",
+        label: "Sound",
+        src: fallbackAudioUrl,
+        startTime: 0,
+        endTime: 600_000,
+        inTime: 0,
+        gain: 1,
+      };
+      const el = new Audio(fallbackAudioUrl);
+      el.preload = "auto";
+      this.liveAudioEl = el;
+    }
 
     this.tracks = [];
     for (const tr of audioTracks) {
@@ -31,7 +79,7 @@ export class AmAudioMixer {
       try {
         const res = await fetch(asset.dataUrl);
         const arr = await res.arrayBuffer();
-        const buf = await this.ctx.decodeAudioData(arr);
+        const buf = await ctx.decodeAudioData(arr);
         this.tracks.push({ track: tr, buffer: buf });
       } catch {
         // Ignore individual corrupt audio asset
@@ -45,7 +93,7 @@ export class AmAudioMixer {
         const res = await fetch(fallbackAudioUrl, { signal: ac.signal }).finally(() => clearTimeout(timer));
         if (res.ok) {
           const arr = await res.arrayBuffer();
-          const buf = await this.ctx.decodeAudioData(arr);
+          const buf = await ctx.decodeAudioData(arr);
           this.tracks.push({
             track: {
               id: "fallback-audio",
@@ -63,14 +111,17 @@ export class AmAudioMixer {
         // Optional fallback (may be blocked by CORS on external CDN)
       }
     }
-    return this.tracks.length > 0;
+    return Boolean(this.liveAudioEl) || this.tracks.length > 0;
   }
 
   public hasAudio(): boolean {
-    return this.tracks.length > 0;
+    return Boolean(this.liveAudioEl) || this.tracks.length > 0;
   }
 
   public isSuspended(): boolean {
+    if (this.liveAudioEl) {
+      return this.liveAudioEl.paused;
+    }
     return Boolean(this.ctx && this.ctx.state === "suspended");
   }
 
@@ -95,7 +146,24 @@ export class AmAudioMixer {
   public async playFrom(timeMs: number) {
     const seq = ++this.playSeq;
     this.stopSourcesOnly();
-    if (this.disposed || this.muted || !this.ctx || this.tracks.length === 0) return;
+    if (this.disposed || this.muted) return;
+
+    if (this.liveAudioEl && this.liveAudioTrack) {
+      const tr = this.liveAudioTrack;
+      const offsetSec = Math.max(0, (Math.max(0, timeMs - tr.startTime) + tr.inTime) / 1000);
+      try {
+        if (Math.abs(this.liveAudioEl.currentTime - offsetSec) > 0.12) {
+          this.liveAudioEl.currentTime = offsetSec;
+        }
+        this.liveAudioEl.muted = false;
+        await this.liveAudioEl.play();
+        return;
+      } catch {
+        // Autoplay blocked; will fall back or retry on pointerdown
+      }
+    }
+
+    if (!this.ctx || this.tracks.length === 0) return;
 
     if (this.ctx.state === "suspended") {
       await this.ctx.resume().catch(() => {});
@@ -132,6 +200,13 @@ export class AmAudioMixer {
   }
 
   private stopSourcesOnly() {
+    if (this.liveAudioEl && !this.liveAudioEl.paused) {
+      try {
+        this.liveAudioEl.pause();
+      } catch {
+        // ignore
+      }
+    }
     for (const s of this.activeSources) {
       try {
         s.stop();
@@ -169,10 +244,13 @@ export class AmAudioMixer {
     if (this.disposed) return;
     this.disposed = true;
     this.stop();
-    if (this.ctx) {
-      void this.ctx.close().catch(() => {});
-      this.ctx = null;
+    if (this.liveAudioEl) {
+      this.liveAudioEl.src = "";
+      this.liveAudioEl = null;
+      this.liveAudioTrack = null;
+      this.liveAudioUrl = null;
     }
+    this.ctx = null;
     this.tracks = [];
   }
 }
