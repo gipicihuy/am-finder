@@ -297,7 +297,15 @@ const PresetSheet = memo(function PresetSheet({
         </div>
         <div className="feed-sheet-body">
           {sheet.kind === "list" ? (
-            <PresetList presets={sheet.result.presetLinks ?? []} />
+            <PresetList
+              presets={sheet.result.presetLinks ?? []}
+              creatorHandle={
+                (sheet.result.authorDetail?.uniqueId
+                  ? `@${sheet.result.authorDetail.uniqueId}`
+                  : sheet.result.author) || undefined
+              }
+              fallbackAudioUrl={sheet.result.video?.music?.playUrl || sheet.result.video?.playUrl || undefined}
+            />
           ) : sheet.kind === "empty" ? (
             <div className="feed-sheet-note">
               <strong>{sheet.commentsOff ? ui.search.commentsOffTag : ui.search.missModalTitle}</strong>

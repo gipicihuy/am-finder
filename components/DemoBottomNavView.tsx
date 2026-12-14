@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { DemoRenderProvider, type DemoRenderTarget } from "@/components/DemoRenderContext";
+import { DemoWebRendererModal } from "@/components/DemoWebRendererModal";
 import { Finder } from "@/components/Finder";
 import { PustakaView } from "@/components/PustakaView";
 import { LiquidTabBar, type LiquidTabDefinition } from "@/components/LiquidTabBar";
@@ -138,6 +140,7 @@ const LABEL_KEYS: Record<NavId, "viaUrl" | "find" | "jelajah" | "history"> = {
 export function DemoBottomNavView() {
   const ui = useUi();
   const [active, setActive] = useState<NavId>("url");
+  const [renderTarget, setRenderTarget] = useState<DemoRenderTarget | null>(null);
   const jelajahReturnRef = useRef<NavId>("url");
 
   // Nama tab sama persis dengan menu am-finder (Via URL / Cari Preset / Pustaka).
@@ -152,6 +155,7 @@ export function DemoBottomNavView() {
   );
 
   return (
+    <DemoRenderProvider value={{ openWebRenderer: setRenderTarget }}>
     <div className="demo-nav-page">
       {active === "jelajah" ? (
         <JelajahView
@@ -195,6 +199,10 @@ export function DemoBottomNavView() {
         active={NAV_IDS.indexOf(active)}
         onChange={(index) => setActive(NAV_IDS[index])}
       />
+      {renderTarget ? (
+        <DemoWebRendererModal target={renderTarget} onClose={() => setRenderTarget(null)} />
+      ) : null}
     </div>
+    </DemoRenderProvider>
   );
 }

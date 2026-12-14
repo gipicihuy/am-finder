@@ -109,11 +109,31 @@
     "howTitle": "Langkah-langkah",
     "faqTitle": "Pertanyaan umum (FAQ)",
     "faq": [
-      {"q": "Kenapa kadang link preset tidak ditemukan?", "a": "AM Finder hanya bisa menemukan link preset yang memang ditulis di deskripsi, bio, komentar, atau balasannya. Kalau pembuat video tidak mencantumkannya, komentar dimatikan, atau videonya diprivat atau sudah dihapus, link-nya tidak akan muncul.", "href": ""},
-      {"q": "Apakah ada AM Finder versi APK?", "a": "Ada. Kamu bisa mengunduhnya [di sini].", "href": "/download"},
-      {"q": "Apakah AM Finder gratis?", "a": "Ya, gratis dipakai dan kamu tidak perlu membuat akun.", "href": ""},
-      {"q": "Apakah API AM Finder dijual?", "a": "Ya, API-nya dijual. Hubungi pengembang lewat [Telegram] untuk detail dan harganya.", "href": "https://t.me/givyo"},
-      {"q": "Seberapa akurat hasilnya?", "a": "Tergantung dari sumbernya. AM Finder hanya mengambil link yang benar-benar ada di video, jadi akurasinya bergantung pada apa yang ditulis pembuat video. Link yang tidak dicantumkan, sudah kedaluwarsa, atau salah ketik akan memengaruhi hasil.", "href": ""}
+      {
+        "q": "Kenapa kadang link preset tidak ditemukan?",
+        "a": "AM Finder hanya bisa menemukan link preset yang memang ditulis di deskripsi, bio, komentar, atau balasannya. Kalau pembuat video tidak mencantumkannya, komentar dimatikan, atau videonya diprivat atau sudah dihapus, link-nya tidak akan muncul.",
+        "href": ""
+      },
+      {
+        "q": "Apakah ada AM Finder versi APK?",
+        "a": "Ada. Kamu bisa mengunduhnya [di sini].",
+        "href": "/download"
+      },
+      {
+        "q": "Apakah AM Finder gratis?",
+        "a": "Ya, gratis dipakai dan kamu tidak perlu membuat akun.",
+        "href": ""
+      },
+      {
+        "q": "Apakah API AM Finder dijual?",
+        "a": "Ya, API-nya dijual. Hubungi pengembang lewat [Telegram] untuk detail dan harganya.",
+        "href": "https://t.me/givyo"
+      },
+      {
+        "q": "Seberapa akurat hasilnya?",
+        "a": "Tergantung dari sumbernya. AM Finder hanya mengambil link yang benar-benar ada di video, jadi akurasinya bergantung pada apa yang ditulis pembuat video. Link yang tidak dicantumkan, sudah kedaluwarsa, atau salah ketik akan memengaruhi hasil.",
+        "href": ""
+      }
     ],
     "howSteps": [
       "Tempel link TikTok atau YouTube",
@@ -352,5 +372,29 @@
     "legacyVersion": "Versi lama",
     "minVersion": "Versi Wajib",
     "newVersion": "Versi Baru"
+  },
+  "webRender": {
+    "action": "Render di web",
+    "title": "Render WebGL",
+    "close": "Tutup",
+    "loading": "Memuat preset…",
+    "loadError": "Gagal memuat preset",
+    "creatorCredit": "Pembuat preset",
+    "slotsTitle": "Slot Media ({count})",
+    "noSlots": "Preset ini tidak memiliki slot media yang dapat diganti.",
+    "pickMedia": "Pilih Foto / Video",
+    "replaceMedia": "Ganti",
+    "fileTooLarge": "Ukuran file terlalu besar (maks {max} MB).",
+    "unsupportedTitle": "Efek belum didukung di Web v1 ({count}):",
+    "play": "Putar",
+    "pause": "Jeda",
+    "seek": "Geser waktu pratinjau",
+    "resolution": "Resolusi Ekspor",
+    "resOriginal": "Asli",
+    "exportBtn": "Ekspor MP4",
+    "exporting": "Mengekspor… {pct}%",
+    "cancelExport": "Batalkan",
+    "exportDone": "Ekspor selesai! Mengunduh video…",
+    "exportAborted": "Ekspor dibatalkan."
   }
 }

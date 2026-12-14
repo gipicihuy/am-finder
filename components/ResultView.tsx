@@ -7,6 +7,7 @@ import { isYoutubeLink, youtubeId } from "@/lib/tiktok-link";
 import { SectionOrnament } from "@/components/Ornament";
 import { TelegramIcon, WhatsAppIcon } from "@/components/ShareIcons";
 import { useUi } from "@/components/LocaleProvider";
+import { useDemoRender } from "@/components/DemoRenderContext";
 import type { UiTexts } from "@/lib/ui";
 import { emitVideoZoom, finishVideoHandoff, peekVideoHandoff, type VideoHandoff } from "@/lib/video-handoff";
 import { isTikTokUrlExpired } from "@/lib/video-util";
@@ -1109,8 +1110,17 @@ type DownloadState =
   | { status: "error"; kind: "audio" | "video"; message: string };
 
 /** Daftar kartu link preset (dipakai di hasil biasa dan di bottom sheet mode scroll). */
-export function PresetList({ presets }: { presets: PresetLink[] }) {
+export function PresetList({
+  presets,
+  creatorHandle,
+  fallbackAudioUrl,
+}: {
+  presets: PresetLink[];
+  creatorHandle?: string;
+  fallbackAudioUrl?: string;
+}) {
   const ui = useUi();
+  const demoRender = useDemoRender();
   const [presetLimit, setPresetLimit] = useState(3);
   return (
     <>
@@ -1152,18 +1162,35 @@ export function PresetList({ presets }: { presets: PresetLink[] }) {
                     </div>
                   </div>
 
-                  <a className="btn-open" href={preset.url} target="_blank" rel="noopener noreferrer">
-                    {preset.type === "5mb" ? <OpenIcon /> : <DownloadIcon />}
-                    {preset.type === "5mb"
-                      ? ui.buttons.openPreset
-                      : preset.type === "sound"
-                        ? "Unduh Audio"
-                        : preset.type === "font"
-                          ? "Unduh Font"
-                          : preset.type === "bahan"
-                            ? "Unduh Bahan"
-                            : ui.buttons.openFile}
-                  </a>
+                  <div className="preset-actions-row">
+                    <a className="btn-open" href={preset.url} target="_blank" rel="noopener noreferrer">
+                      {preset.type === "5mb" ? <OpenIcon /> : <DownloadIcon />}
+                      {preset.type === "5mb"
+                        ? ui.buttons.openPreset
+                        : preset.type === "sound"
+                          ? "Unduh Audio"
+                          : preset.type === "font"
+                            ? "Unduh Font"
+                            : preset.type === "bahan"
+                              ? "Unduh Bahan"
+                              : ui.buttons.openFile}
+                    </a>
+                    {demoRender && (preset.type === "5mb" || preset.type === "xml") ? (
+                      <button
+                        type="button"
+                        className="btn-render-web"
+                        onClick={() =>
+                          demoRender.openWebRenderer({
+                            preset,
+                            creatorHandle,
+                            fallbackAudioUrl,
+                          })
+                        }
+                      >
+                        {ui.webRender.action}
+                      </button>
+                    ) : null}
+                  </div>
                 </article>
               );
             })}
@@ -1941,7 +1968,15 @@ export function ResultView({ result }: { result: FindResult }) {
             </h2>
           </div>
 
-          <PresetList key={result.input || result.videoId || "p"} presets={presets} />
+          <PresetList
+            key={result.input || result.videoId || "p"}
+            presets={presets}
+            creatorHandle={
+              (result.authorDetail?.uniqueId ? `@${result.authorDetail.uniqueId}` : result.author) ||
+              undefined
+            }
+            fallbackAudioUrl={soundAudio || videoAudio || undefined}
+          />
       </section>
     </>
   );
