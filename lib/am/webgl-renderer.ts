@@ -118,7 +118,7 @@ void main() {
   }
   vec2 sampleUv = uv * uUvRect.zw + uUvRect.xy;
   if (uScreenSample == 1) {
-    sampleUv = vWorld / uResolution;
+    sampleUv = vec2(vWorld.x / uResolution.x, 1.0 - vWorld.y / uResolution.y);
   }
   vec4 base = uColor;
   if (uUseTex == 1) {

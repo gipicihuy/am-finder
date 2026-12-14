@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { guardRequest, poisonResponse } from "../../../lib/anti-scrape";
 import { apiText } from "../../../lib/api-text";
 import { isBlocked, recordBlockedHit } from "../../../lib/blocklist";
@@ -24,6 +25,23 @@ type ResolvedPresetData = {
 
 const presetCache = new Map<string, { exp: number; data: ResolvedPresetData }>();
 const presetInFlight = new Map<string, Promise<ResolvedPresetData>>();
+const assetCache = new Map<string, { exp: number; mime: string; buf: Buffer }>();
+const ASSET_CACHE_MAX = 80;
+
+function setCachedAsset(mime: string, buf: Buffer): string {
+  const now = Date.now();
+  if (assetCache.size >= ASSET_CACHE_MAX) {
+    for (const [k, v] of assetCache) {
+      if (v.exp < now || assetCache.size >= ASSET_CACHE_MAX) {
+        assetCache.delete(k);
+        if (assetCache.size < ASSET_CACHE_MAX) break;
+      }
+    }
+  }
+  const id = randomUUID();
+  assetCache.set(id, { exp: now + PRESET_CACHE_TTL_MS, mime, buf });
+  return id;
+}
 
 function getCachedPreset(key: string): ResolvedPresetData | null {
   const entry = presetCache.get(key);
@@ -128,22 +146,38 @@ function extractPackageFromZip(buf: Buffer): {
         const layers = (text.match(/<(shape|text|embedScene|nullobj|audio)[\s>]/g) || []).length;
         xmlCandidates.push({ name: entry.name, text, score: layers * 1_000_000 + text.length });
       }
-      continue;
-    }
-    if (base === "manifest.txt") continue;
-    const mime = mimeFromFilename(base);
-    if (mime !== "application/octet-stream") {
-      assets[base] = {
-        mime,
-        dataUrl: `data:${mime};base64,${entry.data.toString("base64")}`,
-      };
     }
   }
   if (!xmlCandidates.length) {
     throw new Error("No Alight Motion scene XML found inside archive");
   }
+
   xmlCandidates.sort((a, b) => b.score - a.score);
-  return { xml: xmlCandidates[0].text, assets };
+  const selectedXml = xmlCandidates[0].text;
+  const rawAssets: Array<{ base: string; mime: string; data: Buffer }> = [];
+  for (const entry of entries) {
+    const base = entry.name.split("/").pop() || entry.name;
+    if (base.toLowerCase().endsWith(".xml") || base === "manifest.txt") continue;
+    const mime = mimeFromFilename(base);
+    if (mime !== "application/octet-stream" && selectedXml.includes(base)) {
+      rawAssets.push({ base, mime, data: entry.data });
+    }
+  }
+  for (const item of rawAssets) {
+    if (item.data.length <= 48 * 1024) {
+      assets[item.base] = {
+        mime: item.mime,
+        dataUrl: `data:${item.mime};base64,${item.data.toString("base64")}`,
+      };
+    } else {
+      const id = setCachedAsset(item.mime, item.data);
+      assets[item.base] = {
+        mime: item.mime,
+        dataUrl: `/api/preset-data?assetId=${encodeURIComponent(id)}`,
+      };
+    }
+  }
+  return { xml: selectedXml, assets };
 }
 
 async function resolveAmShare(url: string) {
@@ -222,6 +256,45 @@ export async function GET(request: Request) {
     );
   }
 
+  const params = new URL(request.url).searchParams;
+  const assetId = (params.get("assetId") || "").trim();
+  if (assetId) {
+    const entry = assetCache.get(assetId);
+    if (!entry || entry.exp < Date.now()) {
+      assetCache.delete(assetId);
+      return new Response("Not found", { status: 404 });
+    }
+    const rangeHeader = request.headers.get("range");
+    const total = entry.buf.length;
+    if (rangeHeader) {
+      const m = rangeHeader.match(/bytes=(\d+)-(\d*)/);
+      if (m) {
+        const start = Math.min(total - 1, Number(m[1]));
+        const end = m[2] ? Math.min(total - 1, Number(m[2])) : total - 1;
+        const slice = entry.buf.subarray(start, end + 1);
+        return new Response(new Uint8Array(slice), {
+          status: 206,
+          headers: {
+            "Content-Type": entry.mime,
+            "Content-Length": String(slice.length),
+            "Content-Range": `bytes ${start}-${end}/${total}`,
+            "Accept-Ranges": "bytes",
+            "Cache-Control": "private, max-age=900",
+          },
+        });
+      }
+    }
+    return new Response(new Uint8Array(entry.buf), {
+      status: 200,
+      headers: {
+        "Content-Type": entry.mime,
+        "Content-Length": String(total),
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "private, max-age=900",
+      },
+    });
+  }
+
   const locale = await getLocale();
   const guard = guardRequest(request);
   if (!guard.ok) {
@@ -237,7 +310,6 @@ export async function GET(request: Request) {
     if (!limit.ok) return tooManyRequests(limit.retryAfterSec, apiText(locale, "tooMany"));
   }
 
-  const params = new URL(request.url).searchParams;
   const rawUrl = (params.get("url") || "").trim();
   const hintType = params.get("type") === "xml" ? "xml" : "5mb";
 
