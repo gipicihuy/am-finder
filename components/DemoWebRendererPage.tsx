@@ -33,8 +33,9 @@ async function loadMediaSourceFromUrl(
     video.loop = true;
     video.crossOrigin = "anonymous";
     await new Promise<void>((resolve, reject) => {
-      video.onloadeddata = () => resolve();
-      video.onerror = () => reject(new Error("Gagal memuat video slot"));
+      const timer = setTimeout(() => reject(new Error("Video slot timeout")), 4500);
+      video.onloadeddata = () => { clearTimeout(timer); resolve(); };
+      video.onerror = () => { clearTimeout(timer); reject(new Error("Gagal memuat video slot")); };
     });
     return {
       source: {
@@ -177,19 +178,19 @@ export function DemoWebRendererPage() {
           // Skip broken embedded asset
         }
       }
+      // Render immediately with default/embedded slots, don't block playback on audio network fetch
+      renderer.render(project, 0);
+      playStartTimeMsRef.current = 0;
+      playStartWallRef.current = performance.now();
+      setPlaying(true);
+
       const loadedAudio = await audioMixer.loadTracks(project.scene.audioTracks, project.assets, fallbackAudioUrl || null);
       if (!disposed) {
         setHasAudio(loadedAudio);
-        renderer.render(project, 0);
-        const prefersReduced =
-          typeof window !== "undefined" &&
-          window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-        if (!prefersReduced) {
-          playStartTimeMsRef.current = 0;
-          playStartWallRef.current = performance.now();
-          setPlaying(true);
-          if (loadedAudio && audioMixer.isSuspended()) {
-            setAudioMuted(true);
+        if (loadedAudio && !audioMixer.isMuted()) {
+          await audioMixer.unlock();
+          if (!audioMixer.isSuspended()) {
+            void audioMixer.playFrom(timeMsRef.current);
           }
         }
       }
@@ -222,6 +223,23 @@ export function DemoWebRendererPage() {
     window.addEventListener("beforeunload", onUnload);
     return () => window.removeEventListener("beforeunload", onUnload);
   }, []);
+
+  // Auto-unlock Web Audio on first user gesture anywhere if browser blocked autoplay
+  useEffect(() => {
+    const onFirstGesture = () => {
+      const mixer = audioMixerRef.current;
+      if (!mixer || !mixer.hasAudio() || mixer.isMuted()) return;
+      if (mixer.isSuspended()) {
+        void mixer.unlock().then(() => {
+          if (playing && !mixer.isMuted() && !mixer.isSuspended()) {
+            void mixer.playFrom(timeMsRef.current);
+          }
+        });
+      }
+    };
+    window.addEventListener("pointerdown", onFirstGesture, { passive: true });
+    return () => window.removeEventListener("pointerdown", onFirstGesture);
+  }, [playing]);
 
   useEffect(() => {
     if (!playing || !project || !rendererRef.current || exporting) {

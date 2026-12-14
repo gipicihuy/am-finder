@@ -40,7 +40,9 @@ export class AmAudioMixer {
 
     if (this.tracks.length === 0 && fallbackAudioUrl) {
       try {
-        const res = await fetch(fallbackAudioUrl);
+        const ac = new AbortController();
+        const timer = setTimeout(() => ac.abort(), 4500);
+        const res = await fetch(fallbackAudioUrl, { signal: ac.signal }).finally(() => clearTimeout(timer));
         if (res.ok) {
           const arr = await res.arrayBuffer();
           const buf = await this.ctx.decodeAudioData(arr);
