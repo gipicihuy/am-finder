@@ -85,19 +85,23 @@ function extractPackageFromZip(buf: Buffer): {
   assets: Record<string, { mime: string; dataUrl: string }>;
 } {
   const entries = parseZipEntries(buf);
-  let xml = "";
+  // Satu paket bisa berisi lebih dari satu .xml (mis. @dxmzprst punya 2 file
+  // .xml + manifest.txt). Scene utama = yang paling kaya layer, bukan yang
+  // kebetulan muncul pertama di ZIP.
+  const xmlCandidates: Array<{ name: string; text: string; score: number }> = [];
   const assets: Record<string, { mime: string; dataUrl: string }> = {};
 
   for (const entry of entries) {
     const base = entry.name.split("/").pop() || entry.name;
-    if (base.toLowerCase().endsWith(".xml") && !xml) {
+    if (base.toLowerCase().endsWith(".xml")) {
       const text = entry.data.toString("utf8");
       if (text.includes("<scene")) {
-        xml = text;
-        continue;
+        const layers = (text.match(/<(shape|text|embedScene|nullobj|audio)[\s>]/g) || []).length;
+        xmlCandidates.push({ name: entry.name, text, score: layers * 1_000_000 + text.length });
       }
+      continue;
     }
-    if (base === "manifest.txt" || base.endsWith(".xml")) continue;
+    if (base === "manifest.txt") continue;
     const mime = mimeFromFilename(base);
     if (mime !== "application/octet-stream") {
       assets[base] = {
@@ -106,10 +110,11 @@ function extractPackageFromZip(buf: Buffer): {
       };
     }
   }
-  if (!xml) {
+  if (!xmlCandidates.length) {
     throw new Error("No Alight Motion scene XML found inside archive");
   }
-  return { xml, assets };
+  xmlCandidates.sort((a, b) => b.score - a.score);
+  return { xml: xmlCandidates[0].text, assets };
 }
 
 async function resolveAmShare(url: string) {
