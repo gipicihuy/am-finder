@@ -287,6 +287,8 @@
     "menuBgAudioWebWarn": "Only available in the AM Finder app",
     "menuSave": "Save",
     "menuSaved": "Saved",
+    "saveToast": "Saved to {place}",
+    "unsaveToast": "Removed from {place}",
     "menuDownloadVideo": "Download video",
     "menuDownloadSong": "Download song",
     "playVideo": "Play video",

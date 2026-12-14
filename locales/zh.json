@@ -287,6 +287,8 @@
     "menuBgAudioWebWarn": "仅可在 AM Finder 应用中使用",
     "menuSave": "收藏",
     "menuSaved": "已收藏",
+    "saveToast": "已保存到 {place}",
+    "unsaveToast": "已从 {place} 移除",
     "menuDownloadVideo": "下载视频",
     "menuDownloadSong": "下载歌曲",
     "playVideo": "播放视频",

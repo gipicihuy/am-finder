@@ -287,6 +287,8 @@
     "menuBgAudioWebWarn": "Hanya dapat digunakan di aplikasi AM Finder",
     "menuSave": "Simpan",
     "menuSaved": "Tersimpan",
+    "saveToast": "Disimpan di {place}",
+    "unsaveToast": "Dihapus dari {place}",
     "menuDownloadVideo": "Unduh video",
     "menuDownloadSong": "Unduh lagu",
     "playVideo": "Putar video",

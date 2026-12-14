@@ -287,6 +287,8 @@
     "menuBgAudioWebWarn": "AM Finder အက်ပ်တွင်သာ အသုံးပြုနိုင်သည်",
     "menuSave": "သိမ်းရန်",
     "menuSaved": "သိမ်းပြီး",
+    "saveToast": "{place} တွင် သိမ်းပြီး",
+    "unsaveToast": "{place} မှ ဖယ်ရှားပြီး",
     "menuDownloadVideo": "ဗီဒီယိုဒေါင်းလုဒ်",
     "menuDownloadSong": "သီချင်းဒေါင်းလုဒ်",
     "playVideo": "Mainkan video",

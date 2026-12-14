@@ -7,6 +7,7 @@ import type { FindResult } from "@/lib/types";
 import { PresetList } from "@/components/ResultView";
 import { useUi } from "@/components/LocaleProvider";
 import BrandScan from "@/components/BrandScan";
+import { format } from "@/lib/i18n";
 import { FeedSeekbar } from "@/components/FeedSeekbar";
 import { getSecurityToken, withSecurityToken } from "@/lib/anti-scrape-client";
 import { readHistoryEntries, rememberHistoryLink, rememberHistoryResult, setHistorySaved } from "@/lib/history";
@@ -947,6 +948,10 @@ export function PresetFeed({
     if (total > 0 && active >= total - 3) onNeedMore();
   }, [active, total, loadingMore, onNeedMore]);
 
+  const [saveToast, setSaveToast] = useState<{ id: number; saved: boolean } | null>(null);
+  const saveToastTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(saveToastTimer.current), []);
+
   const savedRef = useRef(savedUrls);
   savedRef.current = savedUrls;
   const toggleSave = useCallback(
@@ -964,6 +969,9 @@ export function PresetFeed({
         next,
       );
       setSavedUrls((prev) => ({ ...prev, [url]: next }));
+      window.clearTimeout(saveToastTimer.current);
+      setSaveToast({ id: Date.now(), saved: next });
+      saveToastTimer.current = window.setTimeout(() => setSaveToast(null), 2400);
     },
     [items],
   );
@@ -1261,6 +1269,20 @@ export function PresetFeed({
       ) : null}
 
       {sheet ? <PresetSheet sheet={sheet} handle={sheetItem?.handle} onClosed={() => setSheet(null)} /> : null}
+
+      {saveToast ? (
+        <div className="feed-toast" role="status" aria-live="polite" key={saveToast.id}>
+          <svg className={saveToast.saved ? "feed-toast-check" : "feed-toast-check is-removed"} width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle className="feed-toast-ring" cx="12" cy="12" r="10" />
+            <path className="feed-toast-tick" d={saveToast.saved ? "m7.5 12.5 3 3 6-6.5" : "m8 8 8 8m0-8-8 8"} />
+          </svg>
+          <span>
+            {format(saveToast.saved ? ui.search.saveToast : ui.search.unsaveToast, {
+              place: `${ui.history.title} › ${ui.history.savedTab}`,
+            })}
+          </span>
+        </div>
+      ) : null}
     </div>
   );
 }
