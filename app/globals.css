@@ -7550,7 +7550,7 @@ body:has(.demo-nav-page) .footer-inner {
 .feed-toast {
   position: absolute;
   left: 50%;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 112px);
+  top: calc(env(safe-area-inset-top, 0px) + 76px);
   z-index: 6;
   display: flex;
   align-items: center;
@@ -7616,7 +7616,7 @@ body:has(.demo-nav-page) .footer-inner {
 @keyframes feed-toast-in {
   from {
     opacity: 0;
-    transform: translate(-50%, 14px) scale(0.94);
+    transform: translate(-50%, -14px) scale(0.94);
   }
   to {
     opacity: 1;
@@ -7627,7 +7627,7 @@ body:has(.demo-nav-page) .footer-inner {
 @keyframes feed-toast-out {
   to {
     opacity: 0;
-    transform: translate(-50%, 8px) scale(0.97);
+    transform: translate(-50%, -8px) scale(0.97);
   }
 }
 
