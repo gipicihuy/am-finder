@@ -80,27 +80,24 @@ out vec4 outColor;
 
 vec2 applyTileUv(vec2 uv, vec4 tp) {
   float sc = max(0.05, tp.x);
-  uv = (uv - 0.5) * sc + 0.5;
+  bool vertoffs = tp.w >= 1.5;
+  bool mirror = (tp.w > 0.5 && tp.w < 1.5) || tp.w > 2.5;
+  if (vertoffs) {
+    uv.y += step(1.0, mod(uv.x, 2.0)) * tp.y;
+  } else {
+    uv.x += step(1.0, mod(uv.y, 2.0)) * tp.y;
+  }
+  if (mirror) {
+    uv = abs(mod(uv - vec2(1.0), vec2(2.0)) - vec2(1.0));
+  } else {
+    uv = fract(uv);
+  }
+  uv = (uv - 0.5) / sc + 0.5;
   float ang = tp.z;
   if (abs(ang) > 0.0001) {
     vec2 d = uv - 0.5;
     float c = cos(ang), s = sin(ang);
     uv = vec2(d.x * c - d.y * s, d.x * s + d.y * c) + 0.5;
-  }
-  bool vertoffs = tp.w >= 1.5;
-  bool mirror = (tp.w > 0.5 && tp.w < 1.5) || tp.w > 2.5;
-  if (vertoffs) {
-    uv.y += tp.y;
-  } else {
-    uv.x += tp.y;
-  }
-  if (mirror) {
-    vec2 fl = floor(uv);
-    uv = fract(uv);
-    if (mod(fl.x, 2.0) >= 1.0) uv.x = 1.0 - uv.x;
-    if (mod(fl.y, 2.0) >= 1.0) uv.y = 1.0 - uv.y;
-  } else {
-    uv = fract(uv);
   }
   return uv;
 }
@@ -234,27 +231,33 @@ void main() {
   // 2: wavewarp2 (phase, a1d, m1, m2) + uP1(a2d, 0, 0, 0)
   if (uEffectId == 2) {
     float phase = uP0.x;
-    float ang1 = uP0.y;
-    float spacing = max(1.0, uP0.z);
-    float mag = uP0.w * 0.012;
-    float warpAng = ang1 + uP1.x;
-    vec2 dir = vec2(cos(ang1), sin(ang1));
-    vec2 warpDir = vec2(cos(warpAng), sin(warpAng));
-    float coord = dot(vUv - 0.5, dir);
-    float waves = 60.0 / spacing;
-    float disp = sin(coord * waves * 6.28318 + phase * 6.28318) * mag;
-    outColor = texture(uTex, clamp(vUv + warpDir * disp, 0.0, 1.0));
+    float a1 = uP0.y;
+    float space = uP0.z;
+    float m2 = uP0.w;
+    float a2 = a1 + uP1.x;
+    vec2 v = vec2(cos(a1), -sin(a1)) * space;
+    float p = dot(vUv, v);
+    vec2 offs = vec2(cos(a2), -sin(a2)) * (m2 / 100.0) * sin(p + phase * 6.28318);
+    outColor = texture(uTex, clamp(vUv + offs, 0.0, 1.0));
     return;
   }
 
-  // 3: circularripple2 (freq, strength, phase, radius)
+  // 3: circularripple2 (freq, strength, phase, radius) + uP1(feather, aspect, 0, 0)
   if (uEffectId == 3) {
-    vec2 d = vUv - 0.5;
-    float dist = length(d);
-    float wave = sin(dist * uP0.x * 12.0 - uP0.z * 6.28318) * uP0.y * 0.35;
-    float mask = 1.0 - smoothstep(uP0.w * 0.4, max(uP0.w, 0.1), dist);
-    vec2 uv = vUv + normalize(d + 1e-5) * wave * mask;
-    outColor = texture(uTex, clamp(uv, 0.0, 1.0));
+    vec2 st = vUv - 0.5;
+    float aspect = max(0.1, uP1.y);
+    st.y *= aspect;
+    float dist = length(st);
+    float radius = uP0.w;
+    float featherSize = radius * 0.5 * uP1.x;
+    float innerR = max(0.0, radius - featherSize);
+    float outerR = max(innerR + 0.0001, radius + featherSize);
+    float damping = smoothstep(outerR, innerR, dist);
+    vec2 offs = sin(dist * uP0.x * 6.28318 + uP0.z * 6.28318) * (uP0.y * 0.5) * normalize(st + 1e-5) * damping;
+    st += offs;
+    st.y /= aspect;
+    st += 0.5;
+    outColor = texture(uTex, clamp(st, 0.0, 1.0));
     return;
   }
 
@@ -316,11 +319,10 @@ void main() {
   // 9: exposure (exposure, gamma, offset, 0)
   if (uEffectId == 9) {
     vec4 c = texture(uTex, vUv);
-    vec3 rgb = c.a > 0.001 ? c.rgb / c.a : c.rgb;
-    rgb = rgb * pow(2.0, uP0.x) + vec3(uP0.z);
+    vec3 rgb = c.rgb + vec3(uP0.z) * c.a;
     rgb = pow(max(rgb, 0.0), vec3(1.0 / max(0.05, uP0.y)));
-    rgb = clamp(rgb, 0.0, 1.0);
-    outColor = vec4(rgb * c.a, c.a);
+    rgb = rgb * pow(2.0, uP0.x);
+    outColor = vec4(clamp(rgb, 0.0, 1.0), c.a);
     return;
   }
 
@@ -760,6 +762,18 @@ export class AmWebGLRenderer {
           const ps = minS + (maxS - minS) * w;
           sx *= ps;
           sy *= ps;
+        } else if (eff.id === "com.alightcreative.effects.randomdisplace") {
+          const mag = evaluateAnyProp(eff.props.mag, normT, 0);
+          if (mag > 0.001) {
+            const evo = evaluateAnyProp(eff.props.evolution, normT, 0);
+            const seed = evaluateAnyProp(eff.props.seed, normT, 0);
+            const scatter = evaluateAnyProp(eff.props.scatter, normT, 0.5);
+            const tVal = evo * (1.2 + scatter * 2.5) + seed * 13.37;
+            const dx = (Math.sin(tVal * 3.7 + 1.1) * 0.6 + Math.cos(tVal * 7.3 + 2.4) * 0.4) * mag;
+            const dy = (Math.cos(tVal * 4.1 + 0.7) * 0.6 + Math.sin(tVal * 6.9 + 3.1) * 0.4) * mag;
+            tx += dx;
+            ty += dy;
+          }
         }
       }
 
@@ -981,7 +995,6 @@ export class AmWebGLRenderer {
     return (
       id === "com.alightcreative.effects.wavewarp2" ||
       id === "com.alightcreative.effects.circularripple2" ||
-      id === "com.alightcreative.effects.randomdisplace" ||
       id === "com.alightcreative.effects.mirror" ||
       id === "com.alightcreative.effects.gaussianblur" ||
       id === "com.alightcreative.effects.dblur" ||
@@ -1039,12 +1052,16 @@ export class AmWebGLRenderer {
       case "com.alightcreative.effects.circularripple2": {
         effectCode = 3;
         p0 = [
-          evaluateAnyProp(eff.props.frequency, normT, 1),
-          evaluateAnyProp(eff.props.strength, normT, 0),
+          evaluateAnyProp(eff.props.frequency, normT, 20),
+          evaluateAnyProp(eff.props.strength, normT, 0.025),
           evaluateAnyProp(eff.props.phase, normT, 0),
-          evaluateAnyProp(eff.props.radius, normT, 0.8),
+          evaluateAnyProp(eff.props.radius, normT, 0.3),
         ];
-        break;
+        const feather = evaluateAnyProp(eff.props.feather, normT, 0.1);
+        const aspect = dst.height / Math.max(1, dst.width);
+        this.runEffectPass(effectCode, p0, src, dst, [feather, aspect, 0, 0]);
+        gl.flush();
+        return true;
       }
       case "com.alightcreative.effects.randomdisplace": {
         effectCode = 4;
