@@ -838,10 +838,25 @@ export class AmWebGLRenderer {
       let curSrc = this.fboLayerA;
       let curDst = this.fboLayerB;
 
+      // Compute instantaneous velocity for velocity-driven motion blur
+      const prevT = Math.max(layer.startTime, timeMs - 16);
+      const prevM = evalLayerMatrix(layer, prevT);
+      const vx = Math.abs(mat[6] - prevM.mat[6]) / Math.max(1, scene.width);
+      const vy = Math.abs(mat[7] - prevM.mat[7]) / Math.max(1, scene.height);
+      const vs = Math.hypot(mat[0] - prevM.mat[0], mat[4] - prevM.mat[4]);
+      const motionSpeed = Math.min(1, (vx + vy) * 18 + vs * 6);
+
       if (hasShaderEffects) {
         for (const eff of layer.effects) {
           if (eff.hidden) continue;
-          const applied = this.applyShaderEffect(eff, normT, timeMs - layer.startTime, curSrc, curDst);
+          const applied = this.applyShaderEffect(
+            eff,
+            normT,
+            timeMs - layer.startTime,
+            curSrc,
+            curDst,
+            motionSpeed,
+          );
           if (applied) {
             const tmp = curSrc;
             curSrc = curDst;
@@ -1048,6 +1063,7 @@ export class AmWebGLRenderer {
     elapsedMs: number,
     src: FboTarget,
     dst: FboTarget,
+    motionSpeed = 0,
   ): boolean {
     const gl = this.gl;
     let effectCode = 0;
@@ -1131,9 +1147,10 @@ export class AmWebGLRenderer {
       case "com.alightcreative.effects.motionblur3":
       case "com.alightcreative.effects.motionblur2": {
         const tune = evaluateAnyProp(eff.props.tune, normT, 1);
-        if (tune <= 0.01) return false;
+        const radius = tune * motionSpeed * 3.2;
+        if (radius <= 0.08) return false;
         effectCode = 6;
-        p0 = [0.7, 0.7, tune * 1.8, 0];
+        p0 = [0.7, 0.7, radius, 0];
         break;
       }
       case "com.alightcreative.effects.sharpen": {

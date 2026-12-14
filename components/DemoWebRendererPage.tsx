@@ -371,14 +371,14 @@ export function DemoWebRendererPage() {
           onClick={handleBack}
           aria-label={wr.close}
         >
-          {wr.close}
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
         </button>
         <div className="web-render-title-group">
           <h1 className="web-render-title">{project?.scene.title || wr.title}</h1>
           {creatorHandle ? (
-            <p className="web-render-credit">
-              {wr.creatorCredit}: <strong>{creatorHandle}</strong>
-            </p>
+            <p className="web-render-credit">{creatorHandle}</p>
           ) : null}
         </div>
         {project ? (
@@ -392,9 +392,7 @@ export function DemoWebRendererPage() {
             >
               <option value="720p">720p</option>
               <option value="1080p">1080p</option>
-              <option value="original">
-                {wr.resOriginal} ({project.scene.width}x{project.scene.height})
-              </option>
+              <option value="original">{wr.resOriginal}</option>
             </select>
             {exporting ? (
               <button
@@ -402,7 +400,7 @@ export function DemoWebRendererPage() {
                 className="web-render-export-btn web-render-cancel-btn"
                 onClick={() => exportAbortRef.current?.abort()}
               >
-                {wr.cancelExport} ({exportPct}%)
+                {exportPct}%
               </button>
             ) : (
               <button
@@ -439,21 +437,22 @@ export function DemoWebRendererPage() {
           </div>
 
           <div className="web-render-dock">
+            <input
+              type="range"
+              className="web-render-seek"
+              min={0}
+              max={totalMs}
+              step={16}
+              value={Math.min(totalMs, Math.round(currentMs))}
+              onChange={(e) => handleSeek(Number(e.target.value))}
+              disabled={exporting}
+              aria-label={wr.seek}
+            />
+
             <div className="web-render-controls">
               <span className="web-render-time">
-                {formatTimeMs(currentMs)} / {formatTimeMs(totalMs)}
+                {formatTimeMs(currentMs)} &middot; {formatTimeMs(totalMs)}
               </span>
-              <input
-                type="range"
-                className="web-render-seek"
-                min={0}
-                max={totalMs}
-                step={16}
-                value={Math.min(totalMs, Math.round(currentMs))}
-                onChange={(e) => handleSeek(Number(e.target.value))}
-                disabled={exporting}
-                aria-label={wr.seek}
-              />
               <button
                 type="button"
                 className="web-render-play-btn"
@@ -461,8 +460,18 @@ export function DemoWebRendererPage() {
                 disabled={exporting}
                 aria-label={playing ? wr.pause : wr.play}
               >
-                {playing ? wr.pause : wr.play}
+                {playing ? (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <rect x="6" y="5" width="4" height="14" rx="1" />
+                    <rect x="14" y="5" width="4" height="14" rx="1" />
+                  </svg>
+                ) : (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M8 5.5v13l11-6.5-11-6.5Z" />
+                  </svg>
+                )}
               </button>
+              <span className="web-render-fps-tag">{project.scene.fps}fps</span>
             </div>
 
             {exporting ? (
@@ -505,8 +514,11 @@ export function DemoWebRendererPage() {
                       ) : (
                         <span className="web-render-tile-empty">+</span>
                       )}
-                      <span className="web-render-tile-cap">
-                        {preview ? wr.replaceMedia : wr.pickMedia}
+                      <span className="web-render-tile-edit" aria-hidden="true">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M12 20h9" />
+                          <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                        </svg>
                       </span>
                       <input
                         type="file"
