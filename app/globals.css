@@ -9308,6 +9308,10 @@ body[data-feed-open] {
   color: #f87171;
 }
 
+.web-render-retry-btn {
+  margin-top: 12px;
+}
+
 .web-render-body {
   flex: 1;
   display: grid;

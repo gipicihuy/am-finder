@@ -379,6 +379,8 @@
     "close": "Close",
     "loading": "Loading preset…",
     "loadError": "Failed to load preset",
+    "loadTimeout": "Loading the preset took too long. Check your connection and try again.",
+    "retry": "Try again",
     "creatorCredit": "Preset creator",
     "slotsTitle": "Media Slots ({count})",
     "noSlots": "This preset has no replaceable media slots.",

@@ -379,6 +379,8 @@
     "close": "Tutup",
     "loading": "Memuatkan preset…",
     "loadError": "Gagal memuatkan preset",
+    "loadTimeout": "Preset mengambil masa terlalu lama. Semak sambungan anda dan cuba lagi.",
+    "retry": "Cuba lagi",
     "creatorCredit": "Pencipta preset",
     "slotsTitle": "Slot Media ({count})",
     "noSlots": "Preset ini tiada slot media yang boleh diganti.",

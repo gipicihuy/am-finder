@@ -90,6 +90,7 @@ export function DemoWebRendererPage() {
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [project, setProject] = useState<AmParsedProject | null>(null);
   const [slotPreviews, setSlotPreviews] = useState<Record<string, string>>({});
   const [slotError, setSlotError] = useState("");
@@ -108,20 +109,41 @@ export function DemoWebRendererPage() {
       return;
     }
     let cancelled = false;
+    let timedOut = false;
     const ac = new AbortController();
+    // Jangan biarkan halaman menggantung selamanya di "Memuat preset…" saat
+    // handshake atau unduhan preset macet.
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      ac.abort();
+    }, 45_000);
+
+    setLoading(true);
+    setLoadError("");
+    setProject(null);
 
     (async () => {
       try {
-        setLoading(true);
-        setLoadError("");
-        const token = await getSecurityToken();
+        const token = await getSecurityToken(ac.signal);
+        if (cancelled) return;
         const apiUrl = withSecurityToken(
           `/api/preset-data?url=${encodeURIComponent(presetUrl)}&type=${encodeURIComponent(presetType)}`,
           token,
         );
         const res = await fetch(apiUrl, { signal: ac.signal });
-        const json = await res.json();
-        if (!res.ok || !json.ok) {
+        const raw = await res.text();
+        let json: {
+          ok?: boolean;
+          error?: string;
+          xml?: string;
+          assets?: Record<string, { mime: string; dataUrl: string }>;
+        };
+        try {
+          json = JSON.parse(raw);
+        } catch {
+          throw new Error(`${wr.loadError} (HTTP ${res.status})`);
+        }
+        if (!res.ok || !json.ok || !json.xml) {
           throw new Error(json.error || wr.loadError);
         }
         if (cancelled) return;
@@ -137,19 +159,24 @@ export function DemoWebRendererPage() {
         }
         setSlotPreviews(initialPreviews);
       } catch (err) {
-        if (!cancelled && !(err instanceof DOMException && err.name === "AbortError")) {
+        if (cancelled) return;
+        if (timedOut) {
+          setLoadError(wr.loadTimeout);
+        } else if (!(err instanceof DOMException && err.name === "AbortError")) {
           setLoadError(err instanceof Error ? err.message : wr.loadError);
         }
       } finally {
+        clearTimeout(timeout);
         if (!cancelled) setLoading(false);
       }
     })();
 
     return () => {
       cancelled = true;
+      clearTimeout(timeout);
       ac.abort();
     };
-  }, [presetUrl, presetType, wr.loadError]);
+  }, [presetUrl, presetType, wr.loadError, wr.loadTimeout, loadAttempt]);
 
   useEffect(() => {
     if (!project || !canvasRef.current) return;
@@ -494,7 +521,18 @@ export function DemoWebRendererPage() {
         </div>
       ) : loadError ? (
         <div className="web-render-state web-render-error" role="alert">
-          <p>{loadError}</p>
+          <div>
+            <p>{loadError}</p>
+            {presetUrl ? (
+              <button
+                type="button"
+                className="web-render-export-btn web-render-retry-btn"
+                onClick={() => setLoadAttempt((n) => n + 1)}
+              >
+                {wr.retry}
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : project ? (
         <div className="web-render-studio">

@@ -821,15 +821,42 @@ function mat3Transform(
   sy: number,
   px: number,
   py: number,
+  skewX = 0,
+  skewY = 0,
+  orientationDeg = 0,
+  size = 1,
 ): number[] {
   const rad = (rotDeg * Math.PI) / 180;
   const c = Math.cos(rad);
   const s = Math.sin(rad);
-  const tToCenter = [1, 0, 0, 0, 1, 0, tx, ty, 1];
+  const orad = (orientationDeg * Math.PI) / 180;
+  const oc = Math.cos(orad);
+  const os = Math.sin(orad);
+  // Urutan dari Transform.getOptiMatrix() di APK:
+  // T(location) * T(pivot) * R(rotation) * S(scale) * Skew * T(-pivot)
+  // * R(orientation) * S(size)
+  const translate = [1, 0, 0, 0, 1, 0, tx, ty, 1];
+  const pivot = [1, 0, 0, 0, 1, 0, px, py, 1];
   const rot = [c, s, 0, -s, c, 0, 0, 0, 1];
   const scale = [sx, 0, 0, 0, sy, 0, 0, 0, 1];
-  const pivotShift = [1, 0, 0, 0, 1, 0, -px, -py, 1];
-  return mat3Mul(tToCenter, mat3Mul(rot, mat3Mul(scale, pivotShift)));
+  // Android preSkew(kx, ky) = [[1, kx], [ky, 1]]; AM memanggil (skew.y, skew.x).
+  const skew = [1, skewX, 0, skewY, 1, 0, 0, 0, 1];
+  const pivotBack = [1, 0, 0, 0, 1, 0, -px, -py, 1];
+  const orient = [oc, os, 0, -os, oc, 0, 0, 0, 1];
+  const sizeScale = [size, 0, 0, 0, size, 0, 0, 0, 1];
+  return mat3Mul(
+    translate,
+    mat3Mul(
+      pivot,
+      mat3Mul(
+        rot,
+        mat3Mul(
+          scale,
+          mat3Mul(skew, mat3Mul(pivotBack, mat3Mul(orient, sizeScale))),
+        ),
+      ),
+    ),
+  );
 }
 
 function triangle(x: number): number {
@@ -1137,6 +1164,7 @@ export class AmWebGLRenderer {
       let rot = evaluateNumberProp(layer.transform.rotation, normT);
       let op = evaluateNumberProp(layer.transform.opacity, normT);
       const piv = evaluateVecProp(layer.transform.pivot, normT);
+      const skew = evaluateVecProp(layer.transform.skew, normT);
 
       let tx = loc[0] ?? scene.width / 2;
       let ty = loc[1] ?? scene.height / 2;
@@ -1260,7 +1288,17 @@ export class AmWebGLRenderer {
         }
       }
 
-      const localMat = mat3Transform(tx, ty, rot, sx, sy, piv[0] || 0, piv[1] || 0);
+      const localMat = mat3Transform(
+        tx,
+        ty,
+        rot,
+        sx,
+        sy,
+        piv[0] || 0,
+        piv[1] || 0,
+        skew[0] || 0,
+        skew[1] || 0,
+      );
       if (layer.parent && byId.has(layer.parent)) {
         const p = evalLayerMatrix(byId.get(layer.parent)!, tMs, visited);
         return { mat: mat3Mul(p.mat, localMat), opacity: op * p.opacity };

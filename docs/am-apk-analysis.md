@@ -102,6 +102,17 @@ Beberapa efek punya shader sekaligus script (mis. `motionblur4`,
 - `swirl4`, `zoomblur3`, `spinblur2`, `dblur`, `gaussianblur`, `motionblur4`:
   semuanya memakai pusat/ukuran layer dan `nSamples` adaptif, bukan radius tetap.
 
+### Urutan transform (dari DEX)
+
+`com.alightcreative.app.motion.scene.Transform.getOptiMatrix()` menyusun matriks
+lokal dalam urutan:
+
+`T(location) · T(pivot) · R(rotation) · S(scale) · Skew · T(-pivot) · R(orientation) · S(size)`
+
+`preSkew` dipanggil dengan `(skew.y, skew.x)`. Renderer sebelumnya tidak punya
+`T(pivot)` sebelum rotasi dan mengabaikan skew. Urutan perkalian
+`parentTransform` masih perlu diverifikasi terpisah.
+
 ## 5. Perubahan yang sudah diterapkan
 
 - Menambahkan dukungan layer-space ke effect shader (`uLayerInv`, `uLayerMat`,
@@ -128,5 +139,6 @@ Beberapa efek punya shader sekaligus script (mis. `motionblur4`,
 - Efek 3D (`flip3`, `s3d-*`), teks lanjutan (`textspacing`, `texttransform`),
   dan efek berat seperti `colorhot`, `displacemap3`, `swirl4`, `zoomblur3`
   masih aproksimasi.
-- Parent/pivot/skew dan urutan transform belum diverifikasi terhadap data
+- Urutan pivot/skew lokal sudah diambil dari DEX, tetapi urutan perkalian
+  `parentTransform` dan `orientation`/`size` belum diverifikasi terhadap data
   runtime AM.

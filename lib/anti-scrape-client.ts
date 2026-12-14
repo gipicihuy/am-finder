@@ -54,7 +54,13 @@ function bytesToHex(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function hmacChain(salt: string, p: string, message: string, rounds: number): Promise<string> {
+async function hmacChain(
+  salt: string,
+  p: string,
+  message: string,
+  rounds: number,
+  signal?: AbortSignal,
+): Promise<string> {
   if (!crypto?.subtle) throw new Error("WebCrypto tidak tersedia");
   const saltKey = await crypto.subtle.importKey(
     "raw",
@@ -79,6 +85,7 @@ async function hmacChain(salt: string, p: string, message: string, rounds: numbe
   let value = new TextEncoder().encode(message);
   const total = Math.max(1, Math.min(100_000, Math.floor(rounds)));
   for (let i = 0; i < total; i += 1) {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     value = new Uint8Array(await crypto.subtle.sign("HMAC", hmacKey, value as BufferSource));
   }
   return bytesToHex(value);
@@ -187,13 +194,14 @@ async function computeClientBsig(cid: string, salt: string, p: string, env: Brow
   return bytesToHex(new Uint8Array(buf));
 }
 
-async function postJson<T>(body: Record<string, unknown>): Promise<T> {
+async function postJson<T>(body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   const response = await fetch(HANDSHAKE_PATH, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     cache: "no-store",
     credentials: "same-origin",
+    signal,
   });
   const data = (await response.json().catch(() => ({}))) as T & { ok?: boolean; error?: string };
   if (!response.ok || data.ok === false) {
@@ -225,7 +233,7 @@ function quickRisk(): Risk {
   return { score: Math.min(score, 100), reasons };
 }
 
-async function handshakeOnce(): Promise<string> {
+async function handshakeOnce(signal?: AbortSignal): Promise<string> {
   const did = getDeviceId();
   const challenge = await postJson<{
     cid: string;
@@ -233,7 +241,7 @@ async function handshakeOnce(): Promise<string> {
     p: string;
     ts: number;
     rounds: number;
-  }>({ did });
+  }>({ did }, signal);
 
   const env = collectBrowserEnv(challenge.salt, challenge.p);
   const bsig = await computeClientBsig(challenge.cid, challenge.salt, challenge.p, env);
@@ -244,6 +252,7 @@ async function handshakeOnce(): Promise<string> {
     challenge.p,
     messageToSign,
     challenge.rounds,
+    signal,
   );
 
   const ticket = await postJson<{ token: string; exp: number }>({
@@ -255,22 +264,24 @@ async function handshakeOnce(): Promise<string> {
     env,
     score: risk.score,
     reasons: risk.reasons,
-  });
+  }, signal);
 
   return ticket.token;
 }
 
-export async function getSecurityToken(): Promise<string> {
+export async function getSecurityToken(signal?: AbortSignal): Promise<string> {
   const quick = quickRisk();
   if (quick.score > risk.score) setClientRisk(quick.score, quick.reasons);
 
   try {
-    return await handshakeOnce();
+    return await handshakeOnce(signal);
   } catch (error) {
+    if (signal?.aborted) throw error;
     const status = (error as Error & { status?: number }).status;
     if (status !== 403 && status !== 429 && status !== undefined && status < 500) throw error;
     await new Promise((resolve) => setTimeout(resolve, 700));
-    return handshakeOnce();
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    return handshakeOnce(signal);
   }
 }
 
