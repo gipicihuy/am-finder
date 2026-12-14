@@ -83,6 +83,8 @@ export function DemoWebRendererPage() {
   const playStartWallRef = useRef<number>(0);
   const playStartTimeMsRef = useRef<number>(0);
   const timeMsRef = useRef<number>(0);
+  const timeLabelRef = useRef<HTMLSpanElement | null>(null);
+  const seekInputRef = useRef<HTMLInputElement | null>(null);
   const objectUrlsRef = useRef<string[]>([]);
   const exportAbortRef = useRef<AbortController | null>(null);
 
@@ -94,7 +96,6 @@ export function DemoWebRendererPage() {
   const [playing, setPlaying] = useState(false);
   const [hasAudio, setHasAudio] = useState(false);
   const [audioMuted, setAudioMuted] = useState(false);
-  const [currentMs, setCurrentMs] = useState(0);
   const [resolution, setResolution] = useState<ExportResolution>("720p");
   const [exporting, setExporting] = useState(false);
   const [exportPct, setExportPct] = useState(0);
@@ -270,7 +271,12 @@ export function DemoWebRendererPage() {
         void audioMixerRef.current?.playFrom(nextMs);
       }
       timeMsRef.current = nextMs;
-      setCurrentMs(nextMs);
+      if (timeLabelRef.current) {
+        timeLabelRef.current.textContent = `${formatTimeMs(nextMs)} · ${formatTimeMs(totalMs)}`;
+      }
+      if (seekInputRef.current) {
+        seekInputRef.current.value = String(Math.min(totalMs, Math.round(nextMs)));
+      }
       rendererRef.current.render(project, nextMs);
       rafRef.current = requestAnimationFrame(tick);
     };
@@ -315,8 +321,14 @@ export function DemoWebRendererPage() {
   const handleSeek = useCallback(
     (nextMs: number) => {
       if (!project || !rendererRef.current) return;
+      const total = Math.max(500, project.scene.totalTime);
       timeMsRef.current = nextMs;
-      setCurrentMs(nextMs);
+      if (timeLabelRef.current) {
+        timeLabelRef.current.textContent = `${formatTimeMs(nextMs)} · ${formatTimeMs(total)}`;
+      }
+      if (seekInputRef.current) {
+        seekInputRef.current.value = String(Math.min(total, Math.round(nextMs)));
+      }
       if (playing) {
         playStartTimeMsRef.current = nextMs;
         playStartWallRef.current = performance.now();
@@ -490,20 +502,21 @@ export function DemoWebRendererPage() {
 
           <div className="web-render-dock">
             <input
+              ref={seekInputRef}
               type="range"
               className="web-render-seek"
               min={0}
               max={totalMs}
               step={16}
-              value={Math.min(totalMs, Math.round(currentMs))}
+              defaultValue={0}
               onChange={(e) => handleSeek(Number(e.target.value))}
               disabled={exporting}
               aria-label={wr.seek}
             />
 
             <div className="web-render-controls">
-              <span className="web-render-time">
-                {formatTimeMs(currentMs)} &middot; {formatTimeMs(totalMs)}
+              <span ref={timeLabelRef} className="web-render-time">
+                {formatTimeMs(0)} &middot; {formatTimeMs(totalMs)}
               </span>
               <button
                 type="button"

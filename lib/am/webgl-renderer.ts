@@ -1151,7 +1151,6 @@ export class AmWebGLRenderer {
         ];
         const a2d = (evaluateAnyProp(eff.props.a2d, normT, 90) * Math.PI) / 180;
         this.runEffectPass(effectCode, p0, src, dst, [a2d, 0, 0, 0]);
-        gl.flush();
         return true;
       }
       case "com.alightcreative.effects.circularripple2": {
@@ -1165,7 +1164,6 @@ export class AmWebGLRenderer {
         const feather = evaluateAnyProp(eff.props.feather, normT, 0.1);
         const aspect = dst.height / Math.max(1, dst.width);
         this.runEffectPass(effectCode, p0, src, dst, [feather, aspect, 0, 0]);
-        gl.flush();
         return true;
       }
       case "com.alightcreative.effects.randomdisplace": {
@@ -1335,7 +1333,6 @@ export class AmWebGLRenderer {
         const tint = eff.props.tint ? evaluateVecProp(eff.props.tint as never, normT) : [0, 0, 0];
         p0 = [col[0] ?? 0, col[1] ?? 0, col[2] ?? 0, tint[1] ?? 0];
         this.runEffectPass(effectCode, p0, src, dst, [tint[0] ?? 0, 0, 0, 0]);
-        gl.flush();
         return true;
       }
       case "com.alightcreative.effects.edgeglow":
@@ -1350,7 +1347,6 @@ export class AmWebGLRenderer {
     }
 
     this.runEffectPass(effectCode, p0, src, dst);
-    gl.flush();
     return true;
   }
 
