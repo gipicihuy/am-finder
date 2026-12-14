@@ -242,6 +242,7 @@
   "search": {
     "title": "Cari preset",
     "exploreTitle": "Rekomendasi Preset",
+    "exploreRefresh": "Muat ulang rekomendasi",
     "exploreSeeMore": "Lihat selengkapnya",
     "exploreSub": "Pilihan preset Alight Motion terpopuler yang siap langsung kamu pakai.",
     "exploreMore": "Lihat Lainnya",

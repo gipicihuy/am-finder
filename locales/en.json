@@ -242,6 +242,7 @@
   "search": {
     "title": "Find presets",
     "exploreTitle": "Recommended presets",
+    "exploreRefresh": "Refresh recommendations",
     "exploreSeeMore": "See more",
     "exploreSub": "Popular Alight Motion presets ready for your creative edits.",
     "exploreMore": "Show More",

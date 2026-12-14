@@ -2,7 +2,7 @@
 
 import { isBgAudioOn } from "@/lib/bgAudio";
 import { isVideoLink, presetPathOf } from "@/lib/tiktok-link";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { FindResult, ExplorePresetItem } from "@/lib/types";
 import { ResultView } from "@/components/ResultView";
 import BrandScan from "./BrandScan";
@@ -15,6 +15,8 @@ import { LiquidGlassDefs, LiquidGlassPill, useLiquidGlassTabs } from "@/componen
 const VIEW_KEY = "amfinder:view";
 const STATE_KEY = "amfinder:search-state";
 const EXPLORE_SEEN_KEY = "amfinder:explore-seen";
+/** Hasil rekomendasi terakhir; bertahan selama halaman belum dimuat ulang, diganti hanya lewat tombol refresh. */
+let exploreSession: ExplorePresetItem[] | null = null;
 const STATE_TTL = 30 * 60 * 1000; // hasil pencarian yang disimpan kedaluwarsa setelah 30 menit
 import { useUi } from "@/components/LocaleProvider";
 import { format } from "@/lib/i18n";
@@ -560,8 +562,9 @@ export default function SearchTest({
     }
   }, [exploreLimit]);
 
-  useEffect(() => {
-    let active = true;
+  const exploreReqRef = useRef(0);
+  const loadExplore = useCallback(() => {
+    const req = ++exploreReqRef.current;
     setExploreLoading(true);
     let seen: string[] = [];
     try {
@@ -577,9 +580,11 @@ export default function SearchTest({
     fetch(`/api/explore?${query.toString()}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (active && data?.ok && Array.isArray(data.items)) {
+        if (req === exploreReqRef.current && data?.ok && Array.isArray(data.items)) {
           const items = data.items as ExplorePresetItem[];
+          exploreSession = items;
           setExplorePresets(items);
+          setExploreLimit(onSeeMoreExplore ? 4 : 6);
           try {
             const shown = items.slice(0, exploreLimitRef.current).map((item) => item.id);
             localStorage.setItem(EXPLORE_SEEN_KEY, JSON.stringify([...shown, ...seen].slice(0, 12)));
@@ -590,12 +595,22 @@ export default function SearchTest({
       })
       .catch(() => {})
       .finally(() => {
-        if (active) setExploreLoading(false);
+        if (req === exploreReqRef.current) setExploreLoading(false);
       });
-    return () => {
-      active = false;
-    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Rekomendasi hanya dimuat sekali per sesi halaman; berpindah tab tidak mengacaknya lagi.
+  useEffect(() => {
+    if (exploreSession && exploreSession.length > 0) {
+      setExplorePresets(exploreSession);
+      return undefined;
+    }
+    loadExplore();
+    return () => {
+      exploreReqRef.current += 1;
+    };
+  }, [loadExplore]);
   const searchRef = useRef<EventSource | null>(null);
   const checkRef = useRef<EventSource | null>(null);
   const searchRunRef = useRef(0);
@@ -2401,6 +2416,20 @@ export default function SearchTest({
                         {ui.search.exploreTitle}
                       </h2>
                     </div>
+                    <button
+                      type="button"
+                      className={`explore-refresh${exploreLoading ? " is-spinning" : ""}`}
+                      aria-label={ui.search.exploreRefresh}
+                      disabled={exploreLoading}
+                      onClick={loadExplore}
+                    >
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M20 11a8 8 0 0 0-14.5-4.6L4 8" />
+                        <path d="M4 4v4h4" />
+                        <path d="M4 13a8 8 0 0 0 14.5 4.6L20 16" />
+                        <path d="M20 20v-4h-4" />
+                      </svg>
+                    </button>
                   </div>
 
                   <div ref={exploreDeckRef} className="cand-deck is-grid">
