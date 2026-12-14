@@ -9238,7 +9238,7 @@ body[data-feed-open] {
 .web-render-overlay {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: 20000;
   background: var(--bg);
   color: var(--text);
   display: flex;
