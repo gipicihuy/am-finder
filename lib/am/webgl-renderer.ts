@@ -208,6 +208,7 @@ precision highp float;
 precision highp int;
 in vec2 vUv;
 uniform sampler2D uTex;
+uniform sampler2D uBgTex;
 uniform vec2 uTexel;
 uniform vec2 uResolution;
 uniform mat3 uLayerInv;
@@ -606,12 +607,21 @@ void main() {
   }
 
   // 19: displacemap3 (offX, offY, invert, fromctr)
+  // Samples background (uBgTex) displaced by current layer's luma (uTex)
   if (uEffectId == 19) {
-    vec4 base = texture(uTex, vUv);
+    vec4 base = toStraight(texture(uTex, vUv));
     float luma = dot(base.rgb, vec3(0.299, 0.587, 0.114));
     float d = (luma - 0.5) * (uP0.z > 0.5 ? -1.0 : 1.0);
-    vec2 uv = vUv + vec2(uP0.x, uP0.y) * d * 0.0025;
-    outColor = texture(uTex, clamp(uv, 0.0, 1.0));
+    vec2 disp;
+    if (uP0.w > 0.5) {
+      vec2 dir = normalize(vUv - 0.5 + vec2(0.0001));
+      disp = dir * (uP0.x * 0.0025) * d;
+    } else {
+      disp = vec2(uP0.x, uP0.y) * d * 0.0025;
+    }
+    vec2 uv = clamp(vUv + disp, 0.0, 1.0);
+    vec4 bg = texture(uBgTex, uv);
+    outColor = vec4(bg.rgb * base.a, bg.a * base.a);
     return;
   }
 
@@ -1360,6 +1370,7 @@ export class AmWebGLRenderer {
             curSrc,
             curDst,
             motionSpeed,
+            targetFbo.tex,
           );
           if (applied) {
             const tmp = curSrc;
@@ -1600,6 +1611,7 @@ export class AmWebGLRenderer {
     src: FboTarget,
     dst: FboTarget,
     motionSpeed = 0,
+    bgTex: WebGLTexture | null = null,
   ): boolean {
     const gl = this.gl;
     let effectCode = 0;
@@ -1956,7 +1968,7 @@ export class AmWebGLRenderer {
         return false;
     }
 
-    this.runEffectPass(effectCode, p0, src, dst);
+    this.runEffectPass(effectCode, p0, src, dst, [0, 0, 0, 0], [0, 0, 0, 0], bgTex);
     return true;
   }
 
@@ -1967,6 +1979,7 @@ export class AmWebGLRenderer {
     dst: FboTarget,
     p1: number[] = [0, 0, 0, 0],
     p2: number[] = [0, 0, 0, 0],
+    bgTex: WebGLTexture | null = null,
   ) {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
@@ -1975,6 +1988,9 @@ export class AmWebGLRenderer {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, src.tex);
     gl.uniform1i(this.uLoc(this.effectProg, "uTex"), 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, bgTex ?? src.tex);
+    gl.uniform1i(this.uLoc(this.effectProg, "uBgTex"), 1);
     gl.uniform2f(this.uLoc(this.effectProg, "uTexel"), 1 / src.width, 1 / src.height);
     gl.uniform2f(this.uLoc(this.effectProg, "uResolution"), dst.width, dst.height);
     gl.uniformMatrix3fv(this.uLoc(this.effectProg, "uLayerInv"), false, this.effectLayerInv);
