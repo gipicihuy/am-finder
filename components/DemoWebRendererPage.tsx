@@ -155,8 +155,17 @@ export function DemoWebRendererPage() {
     if (!project || !canvasRef.current) return;
     let disposed = false;
 
-    const previewW = Math.min(720, project.scene.width);
-    const previewH = Math.round((previewW / project.scene.width) * project.scene.height);
+    // Batasi ukuran FBO preview: VRAM Android terbatas, dan context lost paling
+    // sering terjadi saat resolusi render terlalu besar.
+    const MAX_PREVIEW_W = 540;
+    const MAX_PREVIEW_H = 960;
+    let previewW = Math.min(720, project.scene.width);
+    let previewH = Math.round((previewW / project.scene.width) * project.scene.height);
+    const shrink = Math.min(1, MAX_PREVIEW_W / previewW, MAX_PREVIEW_H / previewH);
+    if (shrink < 1) {
+      previewW = Math.max(1, Math.round(previewW * shrink));
+      previewH = Math.max(1, Math.round(previewH * shrink));
+    }
     let renderer: AmWebGLRenderer;
     try {
       renderer = new AmWebGLRenderer(canvasRef.current, previewW, previewH);

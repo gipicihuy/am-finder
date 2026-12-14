@@ -571,20 +571,51 @@ export class AmWebGLRenderer {
   private gl: WebGL2RenderingContext;
   private width: number;
   private height: number;
-  private quadVao: WebGLVertexArrayObject;
-  private quadBuf: WebGLBuffer;
-  private layerProg: WebGLProgram;
-  private compositeProg: WebGLProgram;
-  private effectProg: WebGLProgram;
-  private fboScene: FboTarget;
-  private fboLayerA: FboTarget;
-  private fboLayerB: FboTarget;
-  private fboComposite: FboTarget;
-  private slotTextures = new Map<string, { tex: WebGLTexture; src: SlotMediaSource }>();
+  private quadVao!: WebGLVertexArrayObject;
+  private quadBuf!: WebGLBuffer;
+  private layerProg!: WebGLProgram;
+  private compositeProg!: WebGLProgram;
+  private effectProg!: WebGLProgram;
+  private fboScene!: FboTarget;
+  private fboLayerA!: FboTarget;
+  private fboLayerB!: FboTarget;
+  private fboComposite!: FboTarget;
+  private slotTextures = new Map<string, { tex: WebGLTexture; src: SlotMediaSource; lastVideoTime?: number }>();
   private placeholderTextures = new Map<string, WebGLTexture>();
   private textTextures = new Map<string, { tex: WebGLTexture; width: number; height: number }>();
   private embedFbos = new Map<string, FboTarget>();
   private disposed = false;
+  /** true di antara event webglcontextlost dan webglcontextrestored. */
+  private contextLost = false;
+  private handleContextLost = (event: Event) => {
+    // preventDefault wajib: tanpa itu browser tidak pernah mengirim event restored.
+    event.preventDefault();
+    this.contextLost = true;
+    this.uniformCache.clear();
+  };
+  private handleContextRestored = () => {
+    this.contextLost = false;
+    try {
+      this.rebuildAfterContextRestore();
+    } catch {
+      /* biarkan frame berikutnya mencoba lagi */
+    }
+  };
+  // Lokasi uniform di-cache per program: getUniformLocation tiap frame itu mahal
+  // dan bikin GC jalan terus di Android.
+  private uniformCache = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
+
+  private uLoc(prog: WebGLProgram, name: string): WebGLUniformLocation | null {
+    let map = this.uniformCache.get(prog);
+    if (!map) {
+      map = new Map();
+      this.uniformCache.set(prog, map);
+    }
+    if (map.has(name)) return map.get(name) ?? null;
+    const loc = this.gl.getUniformLocation(prog, name);
+    map.set(name, loc);
+    return loc;
+  }
 
   constructor(canvas: HTMLCanvasElement, width: number, height: number) {
     this.width = width;
@@ -602,7 +633,15 @@ export class AmWebGLRenderer {
       throw new Error("WebGL2 tidak tersedia di browser ini");
     }
     this.gl = gl;
+    this.initGlResources();
 
+    canvas.addEventListener("webglcontextlost", this.handleContextLost, false);
+    canvas.addEventListener("webglcontextrestored", this.handleContextRestored, false);
+  }
+
+  /** Semua resource GPU di sini. Dipanggil ulang setelah context restored. */
+  private initGlResources() {
+    const gl = this.gl;
     this.layerProg = this.compileProgram(LAYER_VS, LAYER_FS);
     this.compositeProg = this.compileProgram(QUAD_VS, COMPOSITE_FS);
     this.effectProg = this.compileProgram(QUAD_VS, EFFECT_FS);
@@ -622,10 +661,31 @@ export class AmWebGLRenderer {
     gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 16, 8);
     gl.bindVertexArray(null);
 
-    this.fboScene = this.createFbo(width, height);
-    this.fboLayerA = this.createFbo(width, height);
-    this.fboLayerB = this.createFbo(width, height);
-    this.fboComposite = this.createFbo(width, height);
+    this.fboScene = this.createFbo(this.width, this.height);
+    this.fboLayerA = this.createFbo(this.width, this.height);
+    this.fboLayerB = this.createFbo(this.width, this.height);
+    this.fboComposite = this.createFbo(this.width, this.height);
+  }
+
+  /**
+   * Setelah WebGL context hilang (umum di Android Chrome saat VRAM penuh),
+   * semua handle GPU lama tidak valid. Buat ulang semuanya dari sumber JS
+   * yang masih kita pegang.
+   */
+  private rebuildAfterContextRestore() {
+    const gl = this.gl;
+    this.uniformCache.clear();
+    for (const [, fbo] of this.embedFbos) this.deleteFbo(fbo);
+    this.embedFbos.clear();
+    this.textTextures.clear();
+    this.placeholderTextures.clear();
+
+    this.initGlResources();
+
+    for (const [, entry] of this.slotTextures) {
+      entry.tex = this.uploadSlotTexture(entry.src);
+      entry.lastVideoTime = undefined;
+    }
   }
 
   public resize(width: number, height: number) {
@@ -646,12 +706,8 @@ export class AmWebGLRenderer {
     this.fboComposite = this.createFbo(width, height);
   }
 
-  public setSlotMedia(slotId: string, src: SlotMediaSource) {
-    if (this.disposed) return;
+  private uploadSlotTexture(src: SlotMediaSource): WebGLTexture {
     const gl = this.gl;
-    const existing = this.slotTextures.get(slotId);
-    if (existing) gl.deleteTexture(existing.tex);
-
     const tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
@@ -661,7 +717,14 @@ export class AmWebGLRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src.element);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-    this.slotTextures.set(slotId, { tex, src });
+    return tex;
+  }
+
+  public setSlotMedia(slotId: string, src: SlotMediaSource) {
+    if (this.disposed) return;
+    const existing = this.slotTextures.get(slotId);
+    if (existing) this.gl.deleteTexture(existing.tex);
+    this.slotTextures.set(slotId, { tex: this.uploadSlotTexture(src), src });
   }
 
   public async seekVideos(timeMs: number): Promise<void> {
@@ -710,13 +773,15 @@ export class AmWebGLRenderer {
   }
 
   public render(project: AmParsedProject, timeMs: number) {
-    if (this.disposed) return;
+    if (this.disposed || this.contextLost) return;
     const gl = this.gl;
     // Update video textures before drawing
     for (const [, entry] of this.slotTextures) {
       if (entry.src.kind === "video") {
         const vid = entry.src.element as HTMLVideoElement;
-        if (vid.readyState >= 2) {
+        // Upload hanya saat frame video benar-benar berganti.
+        if (vid.readyState >= 2 && entry.lastVideoTime !== vid.currentTime) {
+          entry.lastVideoTime = vid.currentTime;
           gl.bindTexture(gl.TEXTURE_2D, entry.tex);
           gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vid);
@@ -733,8 +798,8 @@ export class AmWebGLRenderer {
     gl.useProgram(this.effectProg);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.fboScene.tex);
-    gl.uniform1i(gl.getUniformLocation(this.effectProg, "uTex"), 0);
-    gl.uniform1i(gl.getUniformLocation(this.effectProg, "uEffectId"), 0);
+    gl.uniform1i(this.uLoc(this.effectProg, "uTex"), 0);
+    gl.uniform1i(this.uLoc(this.effectProg, "uEffectId"), 0);
     gl.bindVertexArray(this.quadVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
@@ -884,8 +949,8 @@ export class AmWebGLRenderer {
         gl.useProgram(this.effectProg);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, targetFbo.tex);
-        gl.uniform1i(gl.getUniformLocation(this.effectProg, "uTex"), 0);
-        gl.uniform1i(gl.getUniformLocation(this.effectProg, "uEffectId"), 0);
+        gl.uniform1i(this.uLoc(this.effectProg, "uTex"), 0);
+        gl.uniform1i(this.uLoc(this.effectProg, "uEffectId"), 0);
         gl.bindVertexArray(this.quadVao);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       } else {
@@ -928,12 +993,12 @@ export class AmWebGLRenderer {
       gl.useProgram(this.compositeProg);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, targetFbo.tex);
-      gl.uniform1i(gl.getUniformLocation(this.compositeProg, "uDst"), 0);
+      gl.uniform1i(this.uLoc(this.compositeProg, "uDst"), 0);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, curSrc.tex);
-      gl.uniform1i(gl.getUniformLocation(this.compositeProg, "uSrc"), 1);
-      gl.uniform1i(gl.getUniformLocation(this.compositeProg, "uBlendMode"), blendModeToInt(layer.blending));
-      gl.uniform1f(gl.getUniformLocation(this.compositeProg, "uLayerOpacity"), hasLift ? opacity : 1.0);
+      gl.uniform1i(this.uLoc(this.compositeProg, "uSrc"), 1);
+      gl.uniform1i(this.uLoc(this.compositeProg, "uBlendMode"), blendModeToInt(layer.blending));
+      gl.uniform1f(this.uLoc(this.compositeProg, "uLayerOpacity"), hasLift ? opacity : 1.0);
       gl.bindVertexArray(this.quadVao);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
@@ -943,8 +1008,8 @@ export class AmWebGLRenderer {
       gl.useProgram(this.effectProg);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.fboComposite.tex);
-      gl.uniform1i(gl.getUniformLocation(this.effectProg, "uTex"), 0);
-      gl.uniform1i(gl.getUniformLocation(this.effectProg, "uEffectId"), 0);
+      gl.uniform1i(this.uLoc(this.effectProg, "uTex"), 0);
+      gl.uniform1i(this.uLoc(this.effectProg, "uEffectId"), 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
   }
@@ -1069,25 +1134,25 @@ export class AmWebGLRenderer {
     }
 
     gl.useProgram(this.layerProg);
-    gl.uniformMatrix3fv(gl.getUniformLocation(this.layerProg, "uMatrix"), false, finalMat);
-    gl.uniformMatrix3fv(gl.getUniformLocation(this.layerProg, "uInvMatrix"), false, mat3Invert(finalMat));
-    gl.uniform2f(gl.getUniformLocation(this.layerProg, "uResolution"), resW, resH);
-    gl.uniform1i(gl.getUniformLocation(this.layerProg, "uUseTex"), tex ? 1 : useGradient ? 2 : 0);
-    gl.uniform4f(gl.getUniformLocation(this.layerProg, "uColor"), color[0], color[1], color[2], color[3]);
-    gl.uniform4f(gl.getUniformLocation(this.layerProg, "uGradEnd"), gradEnd[0], gradEnd[1], gradEnd[2], gradEnd[3]);
-    gl.uniform1f(gl.getUniformLocation(this.layerProg, "uGradAngle"), gradAngle);
-    gl.uniform1f(gl.getUniformLocation(this.layerProg, "uOpacity"), opacity);
-    gl.uniform1i(gl.getUniformLocation(this.layerProg, "uShapeKind"), shapeKind);
-    gl.uniform1f(gl.getUniformLocation(this.layerProg, "uRoundness"), roundness);
-    gl.uniform2f(gl.getUniformLocation(this.layerProg, "uSize"), w, h);
-    gl.uniform4f(gl.getUniformLocation(this.layerProg, "uUvRect"), uvRect[0], uvRect[1], uvRect[2], uvRect[3]);
-    gl.uniform1i(gl.getUniformLocation(this.layerProg, "uTileOn"), tileOn);
-    gl.uniform4f(gl.getUniformLocation(this.layerProg, "uTileParams"), tileParams[0], tileParams[1], tileParams[2], tileParams[3]);
+    gl.uniformMatrix3fv(this.uLoc(this.layerProg, "uMatrix"), false, finalMat);
+    gl.uniformMatrix3fv(this.uLoc(this.layerProg, "uInvMatrix"), false, mat3Invert(finalMat));
+    gl.uniform2f(this.uLoc(this.layerProg, "uResolution"), resW, resH);
+    gl.uniform1i(this.uLoc(this.layerProg, "uUseTex"), tex ? 1 : useGradient ? 2 : 0);
+    gl.uniform4f(this.uLoc(this.layerProg, "uColor"), color[0], color[1], color[2], color[3]);
+    gl.uniform4f(this.uLoc(this.layerProg, "uGradEnd"), gradEnd[0], gradEnd[1], gradEnd[2], gradEnd[3]);
+    gl.uniform1f(this.uLoc(this.layerProg, "uGradAngle"), gradAngle);
+    gl.uniform1f(this.uLoc(this.layerProg, "uOpacity"), opacity);
+    gl.uniform1i(this.uLoc(this.layerProg, "uShapeKind"), shapeKind);
+    gl.uniform1f(this.uLoc(this.layerProg, "uRoundness"), roundness);
+    gl.uniform2f(this.uLoc(this.layerProg, "uSize"), w, h);
+    gl.uniform4f(this.uLoc(this.layerProg, "uUvRect"), uvRect[0], uvRect[1], uvRect[2], uvRect[3]);
+    gl.uniform1i(this.uLoc(this.layerProg, "uTileOn"), tileOn);
+    gl.uniform4f(this.uLoc(this.layerProg, "uTileParams"), tileParams[0], tileParams[1], tileParams[2], tileParams[3]);
 
     if (tex) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.uniform1i(gl.getUniformLocation(this.layerProg, "uTex"), 0);
+      gl.uniform1i(this.uLoc(this.layerProg, "uTex"), 0);
     }
 
     gl.bindVertexArray(this.quadVao);
@@ -1368,11 +1433,11 @@ export class AmWebGLRenderer {
     gl.useProgram(this.effectProg);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, src.tex);
-    gl.uniform1i(gl.getUniformLocation(this.effectProg, "uTex"), 0);
-    gl.uniform2f(gl.getUniformLocation(this.effectProg, "uTexel"), 1 / src.width, 1 / src.height);
-    gl.uniform1i(gl.getUniformLocation(this.effectProg, "uEffectId"), effectCode);
-    gl.uniform4f(gl.getUniformLocation(this.effectProg, "uP0"), p0[0], p0[1], p0[2], p0[3]);
-    gl.uniform4f(gl.getUniformLocation(this.effectProg, "uP1"), p1[0], p1[1], p1[2], p1[3]);
+    gl.uniform1i(this.uLoc(this.effectProg, "uTex"), 0);
+    gl.uniform2f(this.uLoc(this.effectProg, "uTexel"), 1 / src.width, 1 / src.height);
+    gl.uniform1i(this.uLoc(this.effectProg, "uEffectId"), effectCode);
+    gl.uniform4f(this.uLoc(this.effectProg, "uP0"), p0[0], p0[1], p0[2], p0[3]);
+    gl.uniform4f(this.uLoc(this.effectProg, "uP1"), p1[0], p1[1], p1[2], p1[3]);
     gl.bindVertexArray(this.quadVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
@@ -1549,7 +1614,10 @@ export class AmWebGLRenderer {
   }
 
   public dispose() {
+    this.uniformCache.clear();
     if (this.disposed) return;
+    this.gl.canvas.removeEventListener("webglcontextlost", this.handleContextLost);
+    this.gl.canvas.removeEventListener("webglcontextrestored", this.handleContextRestored);
     this.disposed = true;
     const gl = this.gl;
     this.deleteFbo(this.fboScene);
