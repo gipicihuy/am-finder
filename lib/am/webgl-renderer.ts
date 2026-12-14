@@ -90,8 +90,7 @@ vec2 applyTileUv(vec2 uv, vec4 tp) {
   bool vertoffs = tp.w >= 1.5;
   bool mirror = (tp.w > 0.5 && tp.w < 1.5) || tp.w > 2.5;
   if (vertoffs) {
-    float col = floor(uv.x);
-    uv.y += mod(col, 2.0) * tp.y;
+    uv.y += tp.y;
   } else {
     uv.x += tp.y;
   }
@@ -236,13 +235,14 @@ void main() {
   if (uEffectId == 2) {
     float phase = uP0.x;
     float ang1 = uP0.y;
-    float freq = max(0.1, uP0.z);
-    float mag = uP0.w * 0.008;
-    float ang2 = uP1.x;
+    float spacing = max(1.0, uP0.z);
+    float mag = uP0.w * 0.012;
+    float warpAng = ang1 + uP1.x;
     vec2 dir = vec2(cos(ang1), sin(ang1));
-    vec2 warpDir = vec2(cos(ang2), sin(ang2));
+    vec2 warpDir = vec2(cos(warpAng), sin(warpAng));
     float coord = dot(vUv - 0.5, dir);
-    float disp = sin(coord * freq * 3.14159 + phase * 6.28318) * mag;
+    float waves = 60.0 / spacing;
+    float disp = sin(coord * waves * 6.28318 + phase * 6.28318) * mag;
     outColor = texture(uTex, clamp(vUv + warpDir * disp, 0.0, 1.0));
     return;
   }
@@ -589,7 +589,7 @@ export class AmWebGLRenderer {
 
     const tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -653,7 +653,7 @@ export class AmWebGLRenderer {
         const vid = entry.src.element as HTMLVideoElement;
         if (vid.readyState >= 2) {
           gl.bindTexture(gl.TEXTURE_2D, entry.tex);
-          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vid);
           gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
         }
@@ -708,8 +708,8 @@ export class AmWebGLRenderer {
       let sx = sc[0] ?? 1;
       let sy = sc[1] ?? 1;
 
-      // Apply transform-stage effects
-      const tSec = (tMs - layer.startTime) / 1000;
+      // Apply transform-stage effects using scene-global time for continuous phase
+      const tSec = tMs / 1000;
       for (const eff of layer.effects) {
         if (eff.hidden) continue;
         if (eff.id === "com.alightcreative.effects.oscillate3" || eff.id === "com.alightcreative.effects.oscillate") {
@@ -923,9 +923,9 @@ export class AmWebGLRenderer {
     const sceneScaleMat = [scaleX, 0, 0, 0, scaleY, 0, 0, 0, 1];
     const finalMat = mat3Mul(sceneScaleMat, mat3Mul(mat, sizeMat));
 
-    // Aspect-ratio cover/contain UV rect
-    let uvRect = [0, 0, 1, 1];
-    if (tex && texW > 0 && texH > 0 && w > 0 && h > 0) {
+    // Aspect-ratio cover/contain UV rect (flip Y for OpenGL FBO embedScene textures)
+    let uvRect = layer.kind === "embedScene" ? [0, 1, 1, -1] : [0, 0, 1, 1];
+    if (tex && texW > 0 && texH > 0 && w > 0 && h > 0 && layer.kind !== "embedScene") {
       const boxRatio = w / h;
       const imgRatio = texW / texH;
       if (fillMode === "fill") {
@@ -1283,7 +1283,7 @@ export class AmWebGLRenderer {
     const gl = this.gl;
     const tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -1322,7 +1322,7 @@ export class AmWebGLRenderer {
     const gl = this.gl;
     const tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
