@@ -429,6 +429,59 @@ void main() {
     return;
   }
 
+  // 18: swirl4 (strength, radius, aspect, 0)
+  if (uEffectId == 18) {
+    vec2 st = vUv - 0.5;
+    float aspect = max(0.1, uP0.z);
+    st.y *= aspect;
+    float dist = length(st);
+    float r = max(0.05, uP0.y);
+    float factor = max(0.0, 1.0 - dist / r);
+    float ang = factor * factor * uP0.x * 6.28318;
+    float cs = cos(ang), sn = sin(ang);
+    st = vec2(st.x * cs - st.y * sn, st.x * sn + st.y * cs);
+    st.y /= aspect;
+    outColor = texture(uTex, clamp(st + 0.5, 0.0, 1.0));
+    return;
+  }
+
+  // 19: displacemap3 (offX, offY, invert, fromctr)
+  if (uEffectId == 19) {
+    vec4 base = texture(uTex, vUv);
+    float luma = dot(base.rgb, vec3(0.299, 0.587, 0.114));
+    float d = (luma - 0.5) * (uP0.z > 0.5 ? -1.0 : 1.0);
+    vec2 uv = vUv + vec2(uP0.x, uP0.y) * d * 0.0025;
+    outColor = texture(uTex, clamp(uv, 0.0, 1.0));
+    return;
+  }
+
+  // 20: colorhot (hueDeg, satDelta, valDelta, tintAmount) + uP1(tintHueDeg, 0, 0, 0)
+  if (uEffectId == 20) {
+    vec4 c = texture(uTex, vUv);
+    vec3 rgb = c.a > 0.001 ? c.rgb / c.a : c.rgb;
+    rgb = clamp(hueShift(rgb, radians(uP0.x)), 0.0, 1.0);
+    float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    rgb = mix(vec3(luma), rgb, clamp(1.0 + uP0.y, 0.0, 2.5));
+    rgb = clamp(rgb + vec3(uP0.z), 0.0, 1.0);
+    if (uP0.w > 0.001) {
+      vec3 tintRgb = clamp(hueShift(vec3(1.0, 0.3, 0.2), radians(uP1.x)), 0.0, 1.0);
+      rgb = mix(rgb, rgb * tintRgb * 1.4, clamp(uP0.w, 0.0, 1.0));
+    }
+    outColor = vec4(rgb * c.a, c.a);
+    return;
+  }
+
+  // 21: chromakey / edgeglow / streaks / gradientoverlay2
+  if (uEffectId == 21) {
+    vec4 c = texture(uTex, vUv);
+    vec2 d = uTexel * 2.0;
+    vec4 gx = texture(uTex, vUv + vec2(d.x, 0.0)) - texture(uTex, vUv - vec2(d.x, 0.0));
+    vec4 gy = texture(uTex, vUv + vec2(0.0, d.y)) - texture(uTex, vUv - vec2(0.0, d.y));
+    float edge = length(gx.rgb) + length(gy.rgb);
+    outColor = vec4(clamp(c.rgb + vec3(edge * uP0.x), 0.0, 1.0), c.a);
+    return;
+  }
+
   outColor = texture(uTex, vUv);
 }`;
 
@@ -779,6 +832,9 @@ export class AmWebGLRenderer {
           const ps = minS + (maxS - minS) * w;
           sx *= ps;
           sy *= ps;
+        } else if (eff.id === "com.alightcreative.effects.spin") {
+          const rpm = evaluateAnyProp(eff.props.rpm, normT, 0);
+          rot += rpm * 6.0 * tSec;
         } else if (eff.id === "com.alightcreative.effects.randomdisplace") {
           const mag = evaluateAnyProp(eff.props.mag, normT, 0);
           if (mag > 0.001) {
@@ -1043,6 +1099,12 @@ export class AmWebGLRenderer {
       id === "com.alightcreative.effects.zoomblur3" ||
       id === "com.alightcreative.effects.stretch2" ||
       id === "com.alightcreative.effects.lumakey3" ||
+      id === "com.alightcreative.effects.swirl4" ||
+      id === "com.alightcreative.effects.displacemap3" ||
+      id === "com.alightcreative.effects.colorhot" ||
+      id === "com.alightcreative.effects.edgeglow" ||
+      id === "com.alightcreative.effects.streaks" ||
+      id === "com.alightcreative.effects.innerblur" ||
       id === "com.alightcreative.effects.motionblur4" ||
       id === "com.alightcreative.effects.motionblur3" ||
       id === "com.alightcreative.effects.motionblur2" ||
@@ -1243,6 +1305,44 @@ export class AmWebGLRenderer {
           evaluateAnyProp(eff.props.feather, normT, 0.05),
           evaluateAnyProp(eff.props.invert, normT, 0),
         ];
+        break;
+      }
+      case "com.alightcreative.effects.swirl4": {
+        effectCode = 18;
+        const aspect = dst.height / Math.max(1, dst.width);
+        p0 = [
+          evaluateAnyProp(eff.props.strength, normT, 0.05),
+          evaluateAnyProp(eff.props.radius, normT, 0.8),
+          aspect,
+          0,
+        ];
+        break;
+      }
+      case "com.alightcreative.effects.displacemap3": {
+        effectCode = 19;
+        const offs = eff.props.offs ? evaluateVecProp(eff.props.offs as never, normT) : [0, 0];
+        p0 = [
+          offs[0] ?? 0,
+          offs[1] ?? 0,
+          evaluateAnyProp(eff.props.invert, normT, 0),
+          evaluateAnyProp(eff.props.fromctr, normT, 0),
+        ];
+        break;
+      }
+      case "com.alightcreative.effects.colorhot": {
+        effectCode = 20;
+        const col = eff.props.color ? evaluateVecProp(eff.props.color as never, normT) : [0, 0, 0];
+        const tint = eff.props.tint ? evaluateVecProp(eff.props.tint as never, normT) : [0, 0, 0];
+        p0 = [col[0] ?? 0, col[1] ?? 0, col[2] ?? 0, tint[1] ?? 0];
+        this.runEffectPass(effectCode, p0, src, dst, [tint[0] ?? 0, 0, 0, 0]);
+        gl.flush();
+        return true;
+      }
+      case "com.alightcreative.effects.edgeglow":
+      case "com.alightcreative.effects.streaks":
+      case "com.alightcreative.effects.innerblur": {
+        effectCode = 21;
+        p0 = [evaluateAnyProp(eff.props.strength, normT, 0.25), 0, 0, 0];
         break;
       }
       default:
