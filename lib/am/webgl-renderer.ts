@@ -232,17 +232,18 @@ void main() {
     return;
   }
 
-  // 2: wavewarp2 (phase, a1d, m1, m2)
+  // 2: wavewarp2 (phase, a1d, m1, m2) + uP1(a2d, 0, 0, 0)
   if (uEffectId == 2) {
     float phase = uP0.x;
-    float ang = uP0.y;
+    float ang1 = uP0.y;
     float freq = max(0.1, uP0.z);
-    float mag = uP0.w * 0.025;
-    vec2 dir = vec2(cos(ang), sin(ang));
-    vec2 perp = vec2(-dir.y, dir.x);
+    float mag = uP0.w * 0.008;
+    float ang2 = uP1.x;
+    vec2 dir = vec2(cos(ang1), sin(ang1));
+    vec2 warpDir = vec2(cos(ang2), sin(ang2));
     float coord = dot(vUv - 0.5, dir);
-    float disp = sin(coord * freq * 6.28318 + phase * 6.28318) * mag;
-    outColor = texture(uTex, clamp(vUv + perp * disp, 0.0, 1.0));
+    float disp = sin(coord * freq * 3.14159 + phase * 6.28318) * mag;
+    outColor = texture(uTex, clamp(vUv + warpDir * disp, 0.0, 1.0));
     return;
   }
 
@@ -250,8 +251,8 @@ void main() {
   if (uEffectId == 3) {
     vec2 d = vUv - 0.5;
     float dist = length(d);
-    float wave = sin(dist * uP0.x * 24.0 - uP0.z * 6.28318) * uP0.y * 0.03;
-    float mask = 1.0 - smoothstep(uP0.w * 0.5, uP0.w, dist);
+    float wave = sin(dist * uP0.x * 12.0 - uP0.z * 6.28318) * uP0.y * 0.35;
+    float mask = 1.0 - smoothstep(uP0.w * 0.4, max(uP0.w, 0.1), dist);
     vec2 uv = vUv + normalize(d + 1e-5) * wave * mask;
     outColor = texture(uTex, clamp(uv, 0.0, 1.0));
     return;
@@ -304,7 +305,7 @@ void main() {
 
   // 8: rgbsep (strength, angleRad, 0, 0)
   if (uEffectId == 8) {
-    vec2 off = vec2(cos(uP0.y), sin(uP0.y)) * (uP0.x * 0.015);
+    vec2 off = vec2(cos(uP0.y), sin(uP0.y)) * (uP0.x * 0.25);
     float r = texture(uTex, clamp(vUv + off, 0.0, 1.0)).r;
     vec4 g = texture(uTex, vUv);
     float b = texture(uTex, clamp(vUv - off, 0.0, 1.0)).b;
@@ -375,6 +376,45 @@ void main() {
     float f = max(0.002, uP0.w * 0.01);
     float m = smoothstep(uP0.x - f, uP0.x + f, proj) * (1.0 - smoothstep(uP0.y - f, uP0.y + f, proj));
     outColor = c * m;
+    return;
+  }
+
+  // 15: zoomblur3 (strength, 0, 0, 0)
+  if (uEffectId == 15) {
+    vec2 dir = vUv - 0.5;
+    float str = clamp(uP0.x, 0.0, 1.5);
+    vec4 acc = vec4(0.0);
+    for (int i = 0; i < 8; i++) {
+      float fi = float(i) / 7.0;
+      vec2 suv = 0.5 + dir * (1.0 - fi * str * 0.55);
+      acc += texture(uTex, clamp(suv, 0.0, 1.0));
+    }
+    outColor = acc / 8.0;
+    return;
+  }
+
+  // 16: stretch2 (scale, angleRad, 0, 0)
+  if (uEffectId == 16) {
+    float sc = max(0.1, uP0.x);
+    float ang = uP0.y;
+    vec2 d = vUv - 0.5;
+    float c = cos(ang), s = sin(ang);
+    vec2 rot = vec2(d.x * c + d.y * s, -d.x * s + d.y * c);
+    rot.x /= sc;
+    vec2 uv = vec2(rot.x * c - rot.y * s, rot.x * s + rot.y * c) + 0.5;
+    outColor = texture(uTex, clamp(uv, 0.0, 1.0));
+    return;
+  }
+
+  // 17: lumakey3 (low, high, feather, invert)
+  if (uEffectId == 17) {
+    vec4 c = texture(uTex, vUv);
+    vec3 rgb = c.a > 0.001 ? c.rgb / c.a : c.rgb;
+    float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    float f = max(0.005, uP0.z);
+    float k = smoothstep(uP0.x - f, uP0.x + f, luma);
+    if (uP0.w > 0.5) k = 1.0 - k;
+    outColor = c * k;
     return;
   }
 
@@ -711,6 +751,15 @@ export class AmWebGLRenderer {
           const angle = evaluateAnyProp(eff.props.angle, normT, 0);
           const c = Math.cos((angle * Math.PI) / 180);
           sx *= c;
+        } else if (eff.id === "com.alightcreative.effects.pulsate2") {
+          const minS = evaluateAnyProp(eff.props.minsize, normT, 1);
+          const maxS = evaluateAnyProp(eff.props.maxsize, normT, 1.05);
+          const freq = evaluateAnyProp(eff.props.freq, normT, 2);
+          const phase = evaluateAnyProp(eff.props.phase, normT, 0);
+          const w = 0.5 + 0.5 * Math.sin((tSec * freq + phase) * Math.PI * 2);
+          const ps = minS + (maxS - minS) * w;
+          sx *= ps;
+          sy *= ps;
         }
       }
 
@@ -936,6 +985,9 @@ export class AmWebGLRenderer {
       id === "com.alightcreative.effects.mirror" ||
       id === "com.alightcreative.effects.gaussianblur" ||
       id === "com.alightcreative.effects.dblur" ||
+      id === "com.alightcreative.effects.zoomblur3" ||
+      id === "com.alightcreative.effects.stretch2" ||
+      id === "com.alightcreative.effects.lumakey3" ||
       id === "com.alightcreative.effects.motionblur4" ||
       id === "com.alightcreative.effects.motionblur3" ||
       id === "com.alightcreative.effects.motionblur2" ||
@@ -974,12 +1026,15 @@ export class AmWebGLRenderer {
       case "com.alightcreative.effects.wavewarp2": {
         effectCode = 2;
         p0 = [
-          evaluateAnyProp(eff.props.phase, normT, 0) + elapsedMs * 0.0005,
+          evaluateAnyProp(eff.props.phase, normT, 0),
           (evaluateAnyProp(eff.props.a1d, normT, 0) * Math.PI) / 180,
           evaluateAnyProp(eff.props.m1, normT, 4),
           evaluateAnyProp(eff.props.m2, normT, 1),
         ];
-        break;
+        const a2d = (evaluateAnyProp(eff.props.a2d, normT, 90) * Math.PI) / 180;
+        this.runEffectPass(effectCode, p0, src, dst, [a2d, 0, 0, 0]);
+        gl.flush();
+        return true;
       }
       case "com.alightcreative.effects.circularripple2": {
         effectCode = 3;
@@ -1102,6 +1157,33 @@ export class AmWebGLRenderer {
         ];
         break;
       }
+      case "com.alightcreative.effects.zoomblur3": {
+        const str = evaluateAnyProp(eff.props.strength, normT, 0);
+        if (str <= 0.001) return false;
+        effectCode = 15;
+        p0 = [str, 0, 0, 0];
+        break;
+      }
+      case "com.alightcreative.effects.stretch2": {
+        effectCode = 16;
+        p0 = [
+          evaluateAnyProp(eff.props.scale, normT, 1),
+          (evaluateAnyProp(eff.props.angle, normT, 0) * Math.PI) / 180,
+          0,
+          0,
+        ];
+        break;
+      }
+      case "com.alightcreative.effects.lumakey3": {
+        effectCode = 17;
+        p0 = [
+          evaluateAnyProp(eff.props.lowThreshold, normT, 0),
+          evaluateAnyProp(eff.props.highThreshold, normT, 1),
+          evaluateAnyProp(eff.props.feather, normT, 0.05),
+          evaluateAnyProp(eff.props.invert, normT, 0),
+        ];
+        break;
+      }
       default:
         return false;
     }
@@ -1111,7 +1193,13 @@ export class AmWebGLRenderer {
     return true;
   }
 
-  private runEffectPass(effectCode: number, p0: number[], src: FboTarget, dst: FboTarget) {
+  private runEffectPass(
+    effectCode: number,
+    p0: number[],
+    src: FboTarget,
+    dst: FboTarget,
+    p1: number[] = [0, 0, 0, 0],
+  ) {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
     gl.viewport(0, 0, dst.width, dst.height);
@@ -1122,6 +1210,7 @@ export class AmWebGLRenderer {
     gl.uniform2f(gl.getUniformLocation(this.effectProg, "uTexel"), 1 / src.width, 1 / src.height);
     gl.uniform1i(gl.getUniformLocation(this.effectProg, "uEffectId"), effectCode);
     gl.uniform4f(gl.getUniformLocation(this.effectProg, "uP0"), p0[0], p0[1], p0[2], p0[3]);
+    gl.uniform4f(gl.getUniformLocation(this.effectProg, "uP1"), p1[0], p1[1], p1[2], p1[3]);
     gl.bindVertexArray(this.quadVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
