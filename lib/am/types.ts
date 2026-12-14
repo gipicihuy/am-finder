@@ -181,4 +181,13 @@ export const SUPPORTED_EFFECT_IDS = new Set<string>([
   "com.alightcreative.effects.innerblur",
   "com.alightcreative.effects.edgeglow",
   "com.alightcreative.effects.streaks",
+  "com.alightcreative.effects.shake2",
+  "com.alightcreative.effects.turbulentdisplace",
+  "com.alightcreative.effects.pixelate2",
+  "com.alightcreative.effects.swirl3",
+  "com.alightcreative.effects.displacemaprad",
+  "com.alightcreative.effects.spinblur2",
+  "com.alightcreative.effects.fractalwarp4",
+  "com.alightcreative.effects.colorize",
+  "com.alightcreative.effects.lensblur2",
 ]);

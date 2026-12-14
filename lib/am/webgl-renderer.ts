@@ -213,6 +213,31 @@ vec3 hueShift(vec3 col, float angleRad) {
   return col * c + cross(k, col) * sin(angleRad) + k * dot(k, col) * (1.0 - c);
 }
 
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = hash12(i);
+  float b = hash12(i + vec2(1.0, 0.0));
+  float c = hash12(i + vec2(0.0, 1.0));
+  float d = hash12(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float fbm(vec2 p, float octaves) {
+  float sum = 0.0;
+  float amp = 0.5;
+  float norm = 0.0;
+  for (int i = 0; i < 6; i++) {
+    if (float(i) >= octaves) break;
+    sum += vnoise(p) * amp;
+    norm += amp;
+    p *= 2.03;
+    amp *= 0.5;
+  }
+  return norm > 0.0 ? sum / norm : 0.0;
+}
+
 void main() {
   // 1: tile (scale, phase, angleRad, mirrorFlag + 2*vertoffs)
   if (uEffectId == 1) {
@@ -480,6 +505,141 @@ void main() {
     vec4 gy = texture(uTex, vUv + vec2(0.0, d.y)) - texture(uTex, vUv - vec2(0.0, d.y));
     float edge = length(gx.rgb) + length(gy.rgb);
     outColor = vec4(clamp(c.rgb + vec3(edge * uP0.x), 0.0, 1.0), c.a);
+    return;
+  }
+
+  // 22: turbulentdisplace (posX, posY, intensity, scale) + uP1(evolution, stretch, seed, direction)
+  if (uEffectId == 22) {
+    float scl = max(1.0, uP0.w);
+    vec2 p = vUv * (100.0 / scl) + vec2(uP1.z * 7.0, uP1.x);
+    if (uP1.y > 0.001) p.y *= 1.0 + uP1.y * 5.0;
+    float n1 = fbm(p, 2.0);
+    float n2 = fbm(p + vec2(5.2, 1.3), 2.0);
+    vec2 offs = vec2(n1 - 0.5, n2 - 0.5) * (uP0.z * 0.0025);
+    if (uP1.w > 1.5) {
+      offs = offs.yx;
+    } else if (uP1.w > 0.5) {
+      offs.y = 0.0;
+    }
+    offs += uP0.xy * 0.001;
+    outColor = texture(uTex, clamp(vUv + offs, 0.0, 1.0));
+    return;
+  }
+
+  // 23: pixelate2 (size, stretchX, stretchY, angleRad) + uP1(vignette, threshold, saturation, 0)
+  if (uEffectId == 23) {
+    float size = max(1.0, uP0.x);
+    vec2 stretch = vec2(max(0.01, uP0.y), max(0.01, uP0.z));
+    float ang = uP0.w;
+    float c = cos(ang);
+    float s = sin(ang);
+    vec2 uv = vUv - 0.5;
+    uv = vec2(uv.x * c + uv.y * s, -uv.x * s + uv.y * c);
+    vec2 res = 1.0 / max(uTexel, vec2(1e-6));
+    vec2 blocks = max(vec2(1.0), res / (vec2(size) * stretch));
+    uv = (floor(uv * blocks + 0.5)) / blocks;
+    uv = vec2(uv.x * c - uv.y * s, uv.x * s + uv.y * c) + 0.5;
+    vec4 col = texture(uTex, clamp(uv, 0.0, 1.0));
+    vec3 rgb = col.a > 0.001 ? col.rgb / col.a : col.rgb;
+    if (uP1.y > 0.001) {
+      float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+      rgb = luma > uP1.y ? vec3(1.0) : vec3(0.0);
+    }
+    if (abs(uP1.z) > 0.001) {
+      float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+      rgb = mix(vec3(luma), rgb, clamp(1.0 + uP1.z, 0.0, 2.5));
+    }
+    if (uP1.x > 0.001) {
+      float d = length(vUv - 0.5) * 1.4142;
+      rgb *= 1.0 - smoothstep(0.55, 1.0, d) * clamp(uP1.x, 0.0, 1.0);
+    }
+    outColor = vec4(clamp(rgb, 0.0, 1.0) * col.a, col.a);
+    return;
+  }
+
+  // 25: displacemaprad (offsAngleRad, offsRadius, typeX, typeY) + uP1(edges, fromctr, invert, 0)
+  if (uEffectId == 25) {
+    vec2 d = vUv - 0.5;
+    float r = length(d);
+    float a = atan(d.y, d.x);
+    vec2 dir = vec2(cos(a + uP0.x), sin(a + uP0.x));
+    float amt = uP0.y * (uP1.y > 0.5 ? r : 1.0) * 0.005;
+    if (uP1.z > 0.5) amt = -amt;
+    vec2 uv = vUv + dir * amt;
+    if (uP1.x > 0.5) uv = clamp(uv, 0.0, 1.0);
+    outColor = texture(uTex, uv);
+    return;
+  }
+
+  // 26: spinblur2 (angleRad, 0, 0, 0)
+  if (uEffectId == 26) {
+    float ang = uP0.x;
+    vec4 acc = vec4(0.0);
+    float wsum = 0.0;
+    for (int i = 0; i < 12; i++) {
+      float f = float(i) / 11.0 - 0.5;
+      float a = ang * f;
+      float c = cos(a);
+      float s = sin(a);
+      vec2 d = vUv - 0.5;
+      vec2 uv = vec2(d.x * c - d.y * s, d.x * s + d.y * c) + 0.5;
+      float w = 1.0 - abs(f) * 0.5;
+      acc += texture(uTex, clamp(uv, 0.0, 1.0)) * w;
+      wsum += w;
+    }
+    outColor = acc / max(wsum, 0.001);
+    return;
+  }
+
+  // 27: fractalwarp4 (mag, intensity, octaves, scale) + uP1(parX, parY, seed, 0)
+  if (uEffectId == 27) {
+    float oct = max(1.0, uP0.z);
+    float scl = max(0.05, uP0.w);
+    vec2 p = vUv * scl * 6.0 + uP1.xy + uP1.z;
+    float n1 = fbm(p, oct);
+    float n2 = fbm(p + vec2(13.7, 7.1), oct);
+    vec2 offs = vec2(n1 - 0.5, n2 - 0.5) * (uP0.x * 0.01 * uP0.y);
+    outColor = texture(uTex, clamp(vUv + offs, 0.0, 1.0));
+    return;
+  }
+
+  // 28: colorize (tintR, tintG, tintB, 0)
+  if (uEffectId == 28) {
+    vec4 c = texture(uTex, vUv);
+    vec3 rgb = c.a > 0.001 ? c.rgb / c.a : c.rgb;
+    float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    vec3 tint = uP0.xyz;
+    if (max(abs(tint.r), max(abs(tint.g), abs(tint.b))) > 1.5) {
+      // AM stores this tint as hue degrees plus two small factors.
+      float h = radians(tint.x);
+      tint = vec3(
+        0.5 + 0.5 * cos(h),
+        0.5 + 0.5 * cos(h - 2.0944),
+        0.5 + 0.5 * cos(h + 2.0944)
+      );
+    }
+    tint = clamp(tint, 0.0, 1.0);
+    vec3 tinted = tint * (0.35 + luma * 1.3);
+    outColor = vec4(mix(rgb, tinted, 0.75) * c.a, c.a);
+    return;
+  }
+
+  // 29: lensblur2 (strength, radius, 0, 0)
+  if (uEffectId == 29) {
+    float strength = clamp(uP0.x, 0.0, 2.0);
+    float radius = max(0.0, uP0.y);
+    vec4 acc = texture(uTex, vUv);
+    float wsum = 1.0;
+    for (int i = 0; i < 16; i++) {
+      float fi = (float(i) + 0.5) / 16.0;
+      float a = fi * 6.28318;
+      float rr = sqrt(fi) * radius * 0.12;
+      vec2 offs = vec2(cos(a), sin(a)) * rr;
+      acc += texture(uTex, clamp(vUv + offs, 0.0, 1.0));
+      wsum += 1.0;
+    }
+    vec4 blurred = acc / wsum;
+    outColor = mix(texture(uTex, vUv), blurred, strength);
     return;
   }
 
@@ -854,6 +1014,24 @@ export class AmWebGLRenderer {
           const v = wave * mag;
           tx += Math.cos(angle) * v;
           ty += Math.sin(angle) * v;
+        } else if (eff.id === "com.alightcreative.effects.shake2") {
+          const mag = evaluateAnyProp(eff.props.mag, normT, 0);
+          const freq = evaluateAnyProp(eff.props.freq, normT, 2);
+          const angle = (evaluateAnyProp(eff.props.angle, normT, 0) * Math.PI) / 180;
+          const seed = evaluateAnyProp(eff.props.seed, normT, 0);
+          const evolution = evaluateAnyProp(eff.props.evolution, normT, 0);
+          const slack = evaluateAnyProp(eff.props.slack, normT, 0.25);
+          const n = (x: number) => {
+            const s = Math.sin(x * 12.9898 + seed * 78.233) * 43758.5453;
+            return (s - Math.floor(s)) * 2 - 1;
+          };
+          const t = tSec * freq + evolution;
+          const dx = n(t * 1.7) * mag;
+          const dy = n(t * 2.3 + 11.1) * mag * (1 - Math.min(0.95, Math.max(0, slack)));
+          const ca = Math.cos(angle);
+          const sa = Math.sin(angle);
+          tx += dx * ca - dy * sa;
+          ty += dx * sa + dy * ca;
         } else if (eff.id === "com.alightcreative.effects.swing2" || eff.id === "com.alightcreative.effects.swing") {
           const a1 = evaluateAnyProp(eff.props.a1, normT, 0);
           const a2 = evaluateAnyProp(eff.props.a2, normT, 0);
@@ -1185,7 +1363,15 @@ export class AmWebGLRenderer {
       id === "com.alightcreative.effects.brightcont2" ||
       id === "com.alightcreative.effects.hueshift" ||
       id === "com.alightcreative.effects.vignette" ||
-      id === "com.alightcreative.effects.wipe2"
+      id === "com.alightcreative.effects.wipe2" ||
+      id === "com.alightcreative.effects.turbulentdisplace" ||
+      id === "com.alightcreative.effects.pixelate2" ||
+      id === "com.alightcreative.effects.swirl3" ||
+      id === "com.alightcreative.effects.displacemaprad" ||
+      id === "com.alightcreative.effects.spinblur2" ||
+      id === "com.alightcreative.effects.fractalwarp4" ||
+      id === "com.alightcreative.effects.colorize" ||
+      id === "com.alightcreative.effects.lensblur2"
     );
   }
 
@@ -1410,6 +1596,106 @@ export class AmWebGLRenderer {
       case "com.alightcreative.effects.innerblur": {
         effectCode = 21;
         p0 = [evaluateAnyProp(eff.props.strength, normT, 0.25), 0, 0, 0];
+        break;
+      }
+      case "com.alightcreative.effects.turbulentdisplace": {
+        effectCode = 22;
+        const pos = eff.props.position ? evaluateVecProp(eff.props.position as never, normT) : [0, 0];
+        p0 = [
+          pos[0] ?? 0,
+          pos[1] ?? 0,
+          evaluateAnyProp(eff.props.intensity, normT, 0),
+          evaluateAnyProp(eff.props.scale, normT, 20),
+        ];
+        const p1 = [
+          evaluateAnyProp(eff.props.evolution, normT, 0),
+          evaluateAnyProp(eff.props.stretch, normT, 0),
+          evaluateAnyProp(eff.props.seed, normT, 0),
+          evaluateAnyProp(eff.props.direction, normT, 0),
+        ];
+        this.runEffectPass(effectCode, p0, src, dst, p1);
+        return true;
+      }
+      case "com.alightcreative.effects.pixelate2": {
+        effectCode = 23;
+        const stretch = eff.props.stretch ? evaluateVecProp(eff.props.stretch as never, normT) : [1, 1];
+        p0 = [
+          evaluateAnyProp(eff.props.size, normT, 1),
+          stretch[0] ?? 1,
+          stretch[1] ?? 1,
+          (evaluateAnyProp(eff.props.angle, normT, 0) * Math.PI) / 180,
+        ];
+        this.runEffectPass(effectCode, p0, src, dst, [
+          evaluateAnyProp(eff.props.vignette, normT, 0),
+          evaluateAnyProp(eff.props.threshold, normT, 0),
+          evaluateAnyProp(eff.props.saturation, normT, 0),
+          0,
+        ]);
+        return true;
+      }
+      case "com.alightcreative.effects.swirl3": {
+        effectCode = 18;
+        const aspect = dst.height / Math.max(1, dst.width);
+        p0 = [
+          evaluateAnyProp(eff.props.strength, normT, 0.05),
+          evaluateAnyProp(eff.props.radius, normT, 0.5),
+          aspect,
+          0,
+        ];
+        break;
+      }
+      case "com.alightcreative.effects.displacemaprad": {
+        effectCode = 25;
+        p0 = [
+          (evaluateAnyProp(eff.props.offsAngle, normT, 0) * Math.PI) / 180,
+          evaluateAnyProp(eff.props.offsRadius, normT, 0),
+          evaluateAnyProp(eff.props.typex, normT, 0),
+          evaluateAnyProp(eff.props.typey, normT, 0),
+        ];
+        this.runEffectPass(effectCode, p0, src, dst, [
+          evaluateAnyProp(eff.props.edges, normT, 0),
+          evaluateAnyProp(eff.props.fromctr, normT, 0),
+          evaluateAnyProp(eff.props.invert, normT, 0),
+          0,
+        ]);
+        return true;
+      }
+      case "com.alightcreative.effects.spinblur2": {
+        effectCode = 26;
+        p0 = [(evaluateAnyProp(eff.props.angle, normT, 0) * Math.PI) / 180, 0, 0, 0];
+        break;
+      }
+      case "com.alightcreative.effects.fractalwarp4": {
+        effectCode = 27;
+        p0 = [
+          evaluateAnyProp(eff.props.mag, normT, 0),
+          evaluateAnyProp(eff.props.intensity, normT, 1),
+          evaluateAnyProp(eff.props.octaves, normT, 3),
+          evaluateAnyProp(eff.props.scale, normT, 1),
+        ];
+        const parr = eff.props.parr ? evaluateVecProp(eff.props.parr as never, normT) : [0, 0];
+        this.runEffectPass(effectCode, p0, src, dst, [
+          parr[0] ?? 0,
+          parr[1] ?? 0,
+          evaluateAnyProp(eff.props.seed, normT, 0),
+          0,
+        ]);
+        return true;
+      }
+      case "com.alightcreative.effects.colorize": {
+        effectCode = 28;
+        const tint = eff.props.tint ? evaluateVecProp(eff.props.tint as never, normT) : [0, 0, 0];
+        p0 = [tint[0] ?? 0, tint[1] ?? 0, tint[2] ?? 0, 0];
+        break;
+      }
+      case "com.alightcreative.effects.lensblur2": {
+        effectCode = 29;
+        p0 = [
+          evaluateAnyProp(eff.props.strength, normT, 0),
+          evaluateAnyProp(eff.props.radius, normT, 0),
+          0,
+          0,
+        ];
         break;
       }
       default:
