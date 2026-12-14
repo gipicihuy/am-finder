@@ -9143,20 +9143,29 @@ body[data-feed-open] {
   flex: none;
   width: 44px;
   height: 44px;
-  margin: -6px -6px -6px 0;
+  margin: -8px 0;
   padding: 0;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--muted);
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface, transparent));
+  color: var(--accent);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: color 0.15s ease, background-color 0.15s ease;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.explore-refresh svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2.4;
 }
 
 .explore-refresh:hover {
-  color: var(--foreground);
-  background: var(--surface-2, rgba(127, 127, 127, 0.12));
+  background: color-mix(in srgb, var(--accent) 24%, var(--surface, transparent));
+}
+
+.explore-refresh:active:not(:disabled) {
+  transform: scale(0.94);
 }
 
 .explore-refresh:focus-visible {
