@@ -217,6 +217,10 @@ uniform int uEffectId;
 uniform vec4 uP0;
 uniform vec4 uP1;
 uniform vec4 uP2;
+uniform vec4 uP3;
+uniform vec4 uP4;
+uniform vec4 uP5;
+uniform vec4 uP6;
 out vec4 outColor;
 
 float hash12(vec2 p) {
@@ -787,6 +791,138 @@ void main() {
     return;
   }
 
+  // 30: fourcolorgradient (offset1/2 di uP0.xy/zw, offset3/4 di uP1.xy/zw,
+  //     blend uP2.x, alpha uP2.y, blendMode uP2.z) + warna di uP3..uP6
+  if (uEffectId == 30) {
+    vec4 texColor = toStraight(texture(uTex, vUv));
+    vec2 st = layerNorm();
+    st.y = 1.0 - st.y; // AM memakai koordinat layer y-ke-bawah
+    float blendAmt = max(0.05, uP2.x);
+    float t1 = length(st - vec2(uP0.x, -uP0.y) / 500.0);
+    float t2 = length(st - vec2(uP0.z, -uP0.w) / 500.0);
+    float t3 = length(st - vec2(uP1.x, -uP1.y) / 500.0);
+    float t4 = length(st - vec2(uP1.z, -uP1.w) / 500.0);
+    float sw1 = smoothstep(0.0, 1.0, clamp(1.0 - t1, 0.0, 1.0));
+    float sw2 = smoothstep(0.0, 1.0, clamp(1.0 - t2, 0.0, 1.0));
+    float sw3 = smoothstep(0.0, 1.0, clamp(1.0 - t3, 0.0, 1.0));
+    float sw4 = smoothstep(0.0, 1.0, clamp(1.0 - t4, 0.0, 1.0));
+    float w1 = pow(max(sw1, 1e-4), 1.0 / blendAmt);
+    float w2 = pow(max(sw2, 1e-4), 1.0 / blendAmt);
+    float w3 = pow(max(sw3, 1e-4), 1.0 / blendAmt);
+    float w4 = pow(max(sw4, 1e-4), 1.0 / blendAmt);
+    vec4 color = (uP3 * w1 + uP4 * w2 + uP5 * w3 + uP6 * w4) / max(w1 + w2 + w3 + w4, 1e-4);
+    color.a = 1.0;
+    int bm = int(uP2.z + 0.5);
+    vec4 result;
+    if (bm == 1) {
+      result = vec4((texColor.rgb / max(texColor.a, 1e-4)) * color.rgb, 1.0) * texColor.a;
+    } else if (bm == 2) {
+      result = vec4(1.0 - ((1.0 - texColor.rgb / max(texColor.a, 1e-4)) * (1.0 - color.rgb)), 1.0) * texColor.a;
+    } else {
+      result = vec4(color.rgb, 1.0) * texColor.a;
+    }
+    outColor = toPremul(mix(texColor, result, clamp(uP2.y, 0.0, 1.0)));
+    return;
+  }
+
+  // 31: replacecolor (oldR,oldG,oldB,oldA di uP0; newR,newG,newB,newA di uP1;
+  //     threshold, feather, alpha, lockLuminance di uP2)
+  if (uEffectId == 31) {
+    vec4 texColor = toStraight(texture(uTex, vUv));
+    vec3 srcColor = texColor.a > 0.0001 ? texColor.rgb / texColor.a : texColor.rgb;
+    mat3 rgb2yuv = mat3(
+      0.299, 0.587, 0.114,
+      -0.14713, -0.28886, 0.436,
+      0.615, -0.51499, -0.10001
+    );
+    mat3 yuv2rgb = mat3(
+      1.0, 0.0, 1.13983,
+      1.0, -0.39465, -0.58060,
+      1.0, 2.03211, 0.0
+    );
+    vec3 oldColorYUV = uP0.rgb * rgb2yuv;
+    vec3 srcColorYUV = srcColor * rgb2yuv;
+    vec3 diffYUV = abs(oldColorYUV - srcColorYUV);
+    diffYUV.yz *= 4.0;
+    diffYUV.x *= 0.5;
+    float diff = length(diffYUV);
+    float thr = uP2.x;
+    float fth = max(uP2.y, 0.0005);
+    float lo = max(thr - fth, 0.0);
+    float hi = min(thr + fth, 4.0);
+    float p = smoothstep(hi, min(lo, hi - 0.0005), diff);
+    vec3 newColorAdjRGB = uP1.a > 0.0001 ? uP1.rgb / uP1.a : uP1.rgb;
+    if (uP2.w > 0.5) {
+      vec3 newColorAdjYUV = newColorAdjRGB * rgb2yuv;
+      newColorAdjYUV.x = srcColorYUV.x;
+      newColorAdjRGB = newColorAdjYUV * yuv2rgb;
+    } else {
+      newColorAdjRGB = srcColor - (uP0.rgb / max(uP0.a, 0.0001)) + newColorAdjRGB;
+    }
+    vec4 replaced = vec4(mix(srcColor, newColorAdjRGB, p), 1.0) * texColor.a;
+    outColor = toPremul(mix(texColor, replaced, uP1.a * uP2.z));
+    return;
+  }
+
+  // 32: lineblur velocity (dirX, dirY, radiusPx, 0)
+  if (uEffectId == 32) {
+    vec2 dir = uP0.xy;
+    float radius = max(0.0, uP0.z);
+    int n = int(clamp(radius * 0.5, 2.0, 32.0));
+    vec4 acc = vec4(0.0);
+    float wsum = 0.0;
+    for (int i = 0; i < 32; i++) {
+      if (i >= n) break;
+      float f = float(i) / float(max(n - 1, 1)) - 0.5;
+      float w = 1.0 - abs(f);
+      vec2 uv = vUv + dir * (radius * f) * uTexel;
+      acc += texture(uTex, clamp(uv, 0.0, 1.0)) * w;
+      wsum += w;
+    }
+    outColor = acc / max(wsum, 0.0001);
+    return;
+  }
+
+  // 33: gradientoverlay2 (angleRad, offX, offY, scale) + uP1(alpha, gradType, blendMode, 0)
+  //     + uP2 color1, uP3 color2
+  if (uEffectId == 33) {
+    vec4 texColor = toStraight(texture(uTex, vUv));
+    float a = uP0.x;
+    float c = cos(a), s = sin(a);
+    vec2 st = layerNorm();
+    st.y = 1.0 - st.y;
+    st -= 0.5;
+    st -= vec2(uP0.y, -uP0.z) / 500.0;
+    st /= max(0.01, uP0.w);
+    st = vec2(st.x * s - st.y * c, st.x * c + st.y * s);
+    st += 0.5;
+    int gt = int(uP1.y + 0.5);
+    float t;
+    if (gt == 1) {
+      t = length(st - 0.5) * 2.0;
+    } else if (gt == 2) {
+      vec2 xy = st - 0.5;
+      float aa = atan(xy.x, xy.y);
+      float bb = atan(0.0, 1.0);
+      t = mod((aa - bb) + 6.28, 6.28) / 6.28;
+    } else {
+      t = st.x;
+    }
+    t = clamp(t, 0.0, 1.0);
+    vec4 color = mix(uP2, uP3, t);
+    int bm = int(uP1.z + 0.5);
+    vec4 result;
+    if (bm == 1) {
+      result = vec4((texColor.rgb / max(texColor.a, 1e-4)) * color.rgb, 1.0) * texColor.a;
+    } else if (bm == 2) {
+      result = vec4(1.0 - ((1.0 - texColor.rgb / max(texColor.a, 1e-4)) * (1.0 - color.rgb)), 1.0) * texColor.a;
+    } else {
+      result = vec4(color.rgb, 1.0) * texColor.a;
+    }
+    outColor = toPremul(mix(texColor, result, uP1.x * color.a));
+    return;
+  }
+
   outColor = texture(uTex, vUv);
 }`;
 
@@ -1352,13 +1488,13 @@ export class AmWebGLRenderer {
       let curSrc = this.fboLayerA;
       let curDst = this.fboLayerB;
 
-      // Compute instantaneous velocity for velocity-driven motion blur
+      // Compute instantaneous screen-space velocity for velocity-driven motion blur
       const prevT = Math.max(layer.startTime, timeMs - 16);
       const prevM = evalLayerMatrix(layer, prevT);
-      const vx = Math.abs(mat[6] - prevM.mat[6]) / Math.max(1, scene.width);
-      const vy = Math.abs(mat[7] - prevM.mat[7]) / Math.max(1, scene.height);
-      const vs = Math.hypot(mat[0] - prevM.mat[0], mat[4] - prevM.mat[4]);
-      const motionSpeed = Math.min(1, (vx + vy) * 18 + vs * 6);
+      const motionVec = [
+        (mat[6] - prevM.mat[6]) * scaleX,
+        (mat[7] - prevM.mat[7]) * scaleY,
+      ];
 
       if (hasShaderEffects) {
         for (const eff of layer.effects) {
@@ -1369,7 +1505,7 @@ export class AmWebGLRenderer {
             timeMs - layer.startTime,
             curSrc,
             curDst,
-            motionSpeed,
+            motionVec,
             targetFbo.tex,
           );
           if (applied) {
@@ -1600,7 +1736,12 @@ export class AmWebGLRenderer {
       id === "com.alightcreative.effects.spinblur2" ||
       id === "com.alightcreative.effects.fractalwarp4" ||
       id === "com.alightcreative.effects.colorize" ||
-      id === "com.alightcreative.effects.lensblur2"
+      id === "com.alightcreative.effects.lensblur2" ||
+      id === "com.alightcreative.fourcolorgradient" ||
+      id === "com.alightcreative.blend.fourcolorgradient" ||
+      id === "com.alightcreative.replacecolor" ||
+      id === "com.alightcreative.gradientoverlay" ||
+      id === "com.alightcreative.gradientoverlay2"
     );
   }
 
@@ -1610,7 +1751,7 @@ export class AmWebGLRenderer {
     elapsedMs: number,
     src: FboTarget,
     dst: FboTarget,
-    motionSpeed = 0,
+    motionVec: number[] = [0, 0],
     bgTex: WebGLTexture | null = null,
   ): boolean {
     const gl = this.gl;
@@ -1706,10 +1847,17 @@ export class AmWebGLRenderer {
       case "com.alightcreative.effects.motionblur3":
       case "com.alightcreative.effects.motionblur2": {
         const tune = evaluateAnyProp(eff.props.tune, normT, 1);
-        const radius = tune * motionSpeed * 3.2;
-        if (radius <= 0.08) return false;
-        effectCode = 6;
-        p0 = [0.7, 0.7, radius, 0];
+        const usePos = evaluateAnyProp(eff.props.usePos, normT, 1) > 0.5;
+        const speed = usePos ? Math.hypot(motionVec[0] ?? 0, motionVec[1] ?? 0) : 0;
+        const radius = Math.min(200, speed * tune);
+        if (radius <= 0.4) return false;
+        effectCode = 32;
+        p0 = [
+          (motionVec[0] ?? 0) / Math.max(1e-5, speed),
+          (motionVec[1] ?? 0) / Math.max(1e-5, speed),
+          radius,
+          0,
+        ];
         break;
       }
       case "com.alightcreative.effects.sharpen": {
@@ -1964,6 +2112,92 @@ export class AmWebGLRenderer {
         ];
         break;
       }
+      case "com.alightcreative.fourcolorgradient":
+      case "com.alightcreative.blend.fourcolorgradient": {
+        effectCode = 30;
+        const col = (name: string, fb: number[]) => {
+          const prop = eff.props[name];
+          if (!prop) return fb;
+          const v = evaluateVecProp(prop as never, normT);
+          return [v[0] ?? fb[0], v[1] ?? fb[1], v[2] ?? fb[2], v[3] ?? fb[3]];
+        };
+        const off = (name: string, fb: number[]) => {
+          const prop = eff.props[name];
+          if (!prop) return fb;
+          const v = evaluateVecProp(prop as never, normT);
+          return [v[0] ?? fb[0], v[1] ?? fb[1]];
+        };
+        const o1 = off("offset1", [0, -500]);
+        const o2 = off("offset2", [500, -500]);
+        const o3 = off("offset3", [500, 0]);
+        const o4 = off("offset4", [0, 0]);
+        this.runEffectPass(
+          effectCode,
+          [o1[0], o1[1], o2[0], o2[1]],
+          src,
+          dst,
+          [o3[0], o3[1], o4[0], o4[1]],
+          [
+            evaluateAnyProp(eff.props.blend, normT, 1),
+            evaluateAnyProp(eff.props.alpha, normT, 0.75),
+            evaluateAnyProp(eff.props.blendMode, normT, 0),
+            0,
+          ],
+          null,
+          col("color1", [1, 0, 0, 1]),
+          col("color2", [0, 1, 0, 1]),
+          col("color3", [0, 0, 1, 1]),
+          col("color4", [1, 0, 1, 1]),
+        );
+        return true;
+      }
+      case "com.alightcreative.replacecolor": {
+        effectCode = 31;
+        const oldC = eff.props.oldcolor ? evaluateVecProp(eff.props.oldcolor as never, normT) : [1, 0, 0, 1];
+        const newC = eff.props.newcolor ? evaluateVecProp(eff.props.newcolor as never, normT) : [0, 0, 1, 1];
+        this.runEffectPass(
+          effectCode,
+          [oldC[0] ?? 1, oldC[1] ?? 0, oldC[2] ?? 0, oldC[3] ?? 1],
+          src,
+          dst,
+          [newC[0] ?? 0, newC[1] ?? 0, newC[2] ?? 1, newC[3] ?? 1],
+          [
+            evaluateAnyProp(eff.props.threshold, normT, 0.25),
+            evaluateAnyProp(eff.props.feather, normT, 0.25),
+            evaluateAnyProp(eff.props.alpha, normT, 1),
+            evaluateAnyProp(eff.props.lockLuminance, normT, 0),
+          ],
+        );
+        return true;
+      }
+      case "com.alightcreative.gradientoverlay2":
+      case "com.alightcreative.gradientoverlay": {
+        effectCode = 33;
+        const off = eff.props.offset ? evaluateVecProp(eff.props.offset as never, normT) : [0, 0];
+        const c1 = eff.props.color1 ? evaluateVecProp(eff.props.color1 as never, normT) : [0.93, 0.33, 0.2, 1];
+        const c2 = eff.props.color2 ? evaluateVecProp(eff.props.color2 as never, normT) : [1, 0.93, 0.53, 1];
+        this.runEffectPass(
+          effectCode,
+          [
+            (evaluateAnyProp(eff.props.angle, normT, 0) * Math.PI) / 180,
+            off[0] ?? 0,
+            off[1] ?? 0,
+            evaluateAnyProp(eff.props.scale, normT, 1),
+          ],
+          src,
+          dst,
+          [
+            evaluateAnyProp(eff.props.alpha, normT, 0.75),
+            evaluateAnyProp(eff.props.gradType, normT, 0),
+            evaluateAnyProp(eff.props.blendMode, normT, 0),
+            0,
+          ],
+          [c1[0] ?? 0, c1[1] ?? 0, c1[2] ?? 0, c1[3] ?? 1],
+          null,
+          [c2[0] ?? 1, c2[1] ?? 1, c2[2] ?? 1, c2[3] ?? 1],
+        );
+        return true;
+      }
       default:
         return false;
     }
@@ -1980,6 +2214,10 @@ export class AmWebGLRenderer {
     p1: number[] = [0, 0, 0, 0],
     p2: number[] = [0, 0, 0, 0],
     bgTex: WebGLTexture | null = null,
+    p3: number[] = [0, 0, 0, 0],
+    p4: number[] = [0, 0, 0, 0],
+    p5: number[] = [0, 0, 0, 0],
+    p6: number[] = [0, 0, 0, 0],
   ) {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
@@ -1999,6 +2237,10 @@ export class AmWebGLRenderer {
     gl.uniform4f(this.uLoc(this.effectProg, "uP0"), p0[0], p0[1], p0[2], p0[3]);
     gl.uniform4f(this.uLoc(this.effectProg, "uP1"), p1[0], p1[1], p1[2], p1[3]);
     gl.uniform4f(this.uLoc(this.effectProg, "uP2"), p2[0], p2[1], p2[2], p2[3]);
+    gl.uniform4f(this.uLoc(this.effectProg, "uP3"), p3[0], p3[1], p3[2], p3[3]);
+    gl.uniform4f(this.uLoc(this.effectProg, "uP4"), p4[0], p4[1], p4[2], p4[3]);
+    gl.uniform4f(this.uLoc(this.effectProg, "uP5"), p5[0], p5[1], p5[2], p5[3]);
+    gl.uniform4f(this.uLoc(this.effectProg, "uP6"), p6[0], p6[1], p6[2], p6[3]);
     gl.bindVertexArray(this.quadVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
