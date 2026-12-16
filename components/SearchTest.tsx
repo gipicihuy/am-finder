@@ -354,8 +354,11 @@ function CandThumb({
             }
             const shouldMute = userMutedChoice === true;
             v.muted = shouldMute;
-            v.play().catch(() => {
-              if (!shouldMute) {
+            v.play().catch((err: unknown) => {
+              if (
+                (err as { name?: string } | null)?.name === "NotAllowedError" &&
+                !shouldMute && v.isConnected && !v.classList.contains("feed-video")
+              ) {
                 v.muted = true;
                 v.play().catch(() => {});
               }
@@ -520,6 +523,7 @@ export default function SearchTest({
     start: number;
     adopt: HTMLVideoElement | null;
   } | null>(null);
+  const feedOwnsPlaybackRef = useRef(false);
   const pendingSeekRef = useRef<{ url: string; time: number } | null>(null);
 
   /**
@@ -527,9 +531,14 @@ export default function SearchTest({
    * Preview kartu lain dihentikan supaya tidak dobel suara.
    */
   function adoptPreview(url: string): HTMLVideoElement | null {
+    feedOwnsPlaybackRef.current = true;
+    if (playTimeoutRef.current) {
+      clearTimeout(playTimeoutRef.current);
+      playTimeoutRef.current = null;
+    }
     const v = videoRef.current;
     if (!v) return null;
-    if (activePlayUrlRef.current === url && v.isConnected && !v.paused && v.readyState >= 2) return v;
+    if (activePlayUrlRef.current === url && v.isConnected && !v.paused && v.readyState >= 1) return v;
     if (!v.paused) v.pause();
     setActivePlayUrl("");
     activePlayUrlRef.current = "";
@@ -927,6 +936,7 @@ export default function SearchTest({
   };
 
   const evaluateFocus = () => {
+    if (feedOwnsPlaybackRef.current) return;
     if (!canAutoPlay()) {
       if (fullscreenVideoUrlRef.current) return;
       if (videoRef.current && !videoRef.current.paused) {
@@ -985,6 +995,7 @@ export default function SearchTest({
   };
 
   const advanceNextCard = () => {
+    if (feedOwnsPlaybackRef.current) return;
     if (fullscreenVideoUrlRef.current) return;
     if (!canAutoPlay()) {
       if (activePlayUrlRef.current) {
@@ -1082,6 +1093,7 @@ export default function SearchTest({
   };
 
   const handleVideoError = (failedUrl: string) => {
+    if (feedOwnsPlaybackRef.current) return;
     if (playTimeoutRef.current) {
       clearTimeout(playTimeoutRef.current);
       playTimeoutRef.current = null;
@@ -1120,6 +1132,7 @@ export default function SearchTest({
   };
 
   useEffect(() => {
+    if (feedOwnsPlaybackRef.current) return;
     if (playTimeoutRef.current) {
       clearTimeout(playTimeoutRef.current);
       playTimeoutRef.current = null;
@@ -1136,11 +1149,16 @@ export default function SearchTest({
       setIsMuted(shouldMute);
       if (videoRef.current) {
         videoRef.current.muted = shouldMute;
-        videoRef.current.play().catch((err: unknown) => {
-          if (!shouldMute && videoRef.current) {
-            videoRef.current.muted = true;
-            videoRef.current.play().catch(() => {});
-          }
+        const video = videoRef.current;
+        video.play().catch((err: unknown) => {
+          if (
+            (err as { name?: string } | null)?.name !== "NotAllowedError" ||
+            shouldMute ||
+            feedOwnsPlaybackRef.current ||
+            videoRef.current !== video
+          ) return;
+          video.muted = true;
+          video.play().catch(() => {});
         });
       }
     }
@@ -1156,6 +1174,7 @@ export default function SearchTest({
   useEffect(() => {
     const checkActiveCardDuringScroll = () => {
       scrollRafRef.current = null;
+      if (feedOwnsPlaybackRef.current) return;
       if (fullscreenVideoUrlRef.current) return;
       if (!canAutoPlay()) {
         if (activePlayUrlRef.current) {
@@ -1205,6 +1224,7 @@ export default function SearchTest({
 
   useEffect(() => {
     const onVisibilityChange = () => {
+      if (feedOwnsPlaybackRef.current) return;
       if (document.hidden) {
         if (isBgAudioOn()) return;
         if (videoRef.current && !videoRef.current.paused) {
@@ -1227,6 +1247,7 @@ export default function SearchTest({
     const panel = document.getElementById("panel-search");
     if (!panel) return;
     const observer = new MutationObserver(() => {
+      if (feedOwnsPlaybackRef.current) return;
       if (panel.hidden) {
         if (videoRef.current && !videoRef.current.paused) {
           videoRef.current.pause();
@@ -2712,6 +2733,7 @@ export default function SearchTest({
           startIndex={feed.start}
           adopt={feed.adopt}
           onClose={(last, info) => {
+            feedOwnsPlaybackRef.current = false;
             const url = feed.items[last]?.url;
             setFeed(null);
             if (!url) return;

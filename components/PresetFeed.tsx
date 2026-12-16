@@ -1,7 +1,8 @@
 "use client";
 
+import { movePlayingVideo } from "@/lib/move-playing-video";
 import { startBgDebug } from "@/lib/bgAudioDebug";
-import { isBgAudioOn, isNativeAppEnv, setBgAudio, stopMirror, syncBgAudioToNative, syncVideoToMirror, tickMirror } from "@/lib/bgAudio";
+import { isBgAudioOn, isNativeAppEnv, setBgAudio, mirrorOwnsSound, stopMirror, syncBgAudioToNative, syncVideoToMirror, tickMirror } from "@/lib/bgAudio";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FindResult } from "@/lib/types";
 import { PresetList } from "@/components/ResultView";
@@ -98,32 +99,30 @@ function FeedVideo({
   item: FeedItem;
   index: number;
   preload: "auto" | "metadata" | "none";
-  register: (index: number, el: HTMLVideoElement | null) => void;
+  register: (index: number, el: HTMLVideoElement, attached: boolean) => void;
   onMeta: (url: string, w: number, h: number) => void;
   onFail: () => void;
 }) {
   const ref = useRef<HTMLVideoElement | null>(null);
 
-  // Elemen video yang dilepas dari DOM masih bisa terus bersuara: hentikan dan kosongkan sumbernya.
-  useEffect(() => {
-    const v = ref.current;
-    return () => {
-      register(index, null);
-      if (!v) return;
-      v.pause();
-      v.removeAttribute("src");
-      v.load();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const setVideoRef = useCallback((el: HTMLVideoElement | null) => {
+    const previous = ref.current;
+    if (previous) {
+      register(index, previous, false);
+      queueMicrotask(() => {
+        if (previous.isConnected) return;
+        previous.removeAttribute("src");
+        previous.load();
+      });
+    }
+    ref.current = el;
+    if (el) register(index, el, true);
+  }, [index, register]);
 
   if (!item.playUrl) return null;
   return (
     <video
-      ref={(el) => {
-        ref.current = el;
-        if (el) register(index, el);
-      }}
+      ref={setVideoRef}
       className="feed-video"
       src={item.playUrl}
       poster={item.thumb || item.thumbFallback}
@@ -646,6 +645,7 @@ export function PresetFeed({
   const activeRef = useRef(startIndex);
   const [active, setActive] = useState(startIndex);
   const [userPaused, setUserPaused] = useState(false);
+  const [adoptFailed, setAdoptFailed] = useState(false);
   const [soundOff, setSoundOff] = useState(false);
   const soundOffRef = useRef(false);
   const autoMutedRef = useRef(false);
@@ -675,6 +675,7 @@ export function PresetFeed({
   const closedRef = useRef(false);
 
   const total = items.length;
+  const activeSrc = items[active]?.playUrl;
 
   // Hormati mode hemat data: jangan preload video berikutnya.
   const [saveData, setSaveData] = useState(false);
@@ -699,19 +700,24 @@ export function PresetFeed({
   // ----- bawa video preview grid ke feed (dipindah di DOM secara sinkron, tidak berhenti) -----
   useLayoutEffect(() => {
     const host = adoptHostRef.current;
-    if (!adopt || !host || !adopt.isConnected) return undefined;
+    if (!adopt) return undefined;
+    if (!host || !adopt.isConnected || !adopt.parentNode) {
+      setAdoptFailed(true);
+      return undefined;
+    }
     adoptedRef.current = {
       el: adopt,
-      parent: adopt.parentNode as Node,
+      parent: adopt.parentNode,
       next: adopt.nextSibling,
       muted: adopt.muted,
       className: adopt.className,
     };
-    host.appendChild(adopt);
+    movePlayingVideo(adopt, host);
     adopt.classList.add("feed-video");
     adopt.muted = false;
     adopt.controls = false;
     elsRef.current[startIndex] = adopt;
+    applyPlaybackRef.current();
     if (adopt.videoWidth > 0 && adopt.videoHeight > 0) {
       const ratio = adopt.videoWidth / adopt.videoHeight;
       setRatios((r) => ({ ...r, [items[startIndex].url]: ratio }));
@@ -725,11 +731,12 @@ export function PresetFeed({
     const a = adoptedRef.current;
     if (!a) return;
     adoptedRef.current = null;
+    stopMirror(a.el, true);
     delete elsRef.current[startIndex];
     a.el.classList.remove("feed-video");
     a.el.className = a.className;
     const next = a.next && a.next.parentNode === a.parent ? a.next : null;
-    a.parent.insertBefore(a.el, next);
+    movePlayingVideo(a.el, a.parent, next);
     a.el.muted = a.muted;
     if (keepPlaying) {
       if (a.el.paused) a.el.play().catch(() => undefined);
@@ -738,58 +745,46 @@ export function PresetFeed({
     }
   }
 
-  // ----- putar hanya video aktif; sisanya dijeda -----
+  // Pause the previous player before starting the newly active one.
   function applyPlayback() {
-    Object.entries(elsRef.current).forEach(([key, el]) => {
-      if (soundOffRef.current && !el.muted) el.muted = true;
-      const should = Number(key) === activeRef.current && !pausedRef.current && !scrubbingRef.current;
-      if (should) {
-        if (el.paused) {
-          const pr = el.play();
-          if (pr) {
-            pr.catch((err: unknown) => {
-              if ((err as { name?: string } | null)?.name !== "NotAllowedError") return;
-              if (elsRef.current[activeRef.current] !== el) return;
-              autoMutedRef.current = true;
-              el.muted = true;
-              el.play().catch(() => undefined);
-            });
-          }
-        }
-      } else {
-        if (!el.paused) el.pause();
-        // hanya video yang ditinggalkan (bukan yang dijeda user) diulang dari awal saat dikunjungi lagi
-        if (Number(key) !== activeRef.current && el.currentTime > 0) {
-          try {
-            el.currentTime = 0;
-          } catch {
-            /* belum bisa di-seek */
-          }
-        }
-      }
-    });
+    if (closedRef.current) return;
     const activeEl = elsRef.current[activeRef.current];
-    if (typeof document !== "undefined") {
-      document.querySelectorAll("video").forEach((v) => {
-        if (v !== activeEl && !v.paused) v.pause();
-      });
+    for (const el of Object.values(elsRef.current)) {
+      if (el === activeEl) continue;
+      if (!el.paused) el.pause();
+      if (el.currentTime > 0) el.currentTime = 0;
     }
+    if (!activeEl) return;
+    if (soundOffRef.current) activeEl.muted = true;
+    if (pausedRef.current || scrubbingRef.current || document.hidden) {
+      if (!activeEl.paused) activeEl.pause();
+      return;
+    }
+    if (!activeEl.paused) return;
+    activeEl.play().catch((err: unknown) => {
+      if ((err as { name?: string } | null)?.name !== "NotAllowedError") return;
+      if (
+        closedRef.current || document.hidden || pausedRef.current || scrubbingRef.current ||
+        elsRef.current[activeRef.current] !== activeEl
+      ) return;
+      autoMutedRef.current = true;
+      activeEl.muted = true;
+      activeEl.play().catch(() => undefined);
+    });
   }
 
   function guardPlay(target: EventTarget) {
     if (!(target instanceof HTMLVideoElement)) return;
     if (target !== elsRef.current[activeRef.current] || pausedRef.current || scrubbingRef.current) target.pause();
   }
-  const registerEl = useCallback((index: number, el: HTMLVideoElement | null) => {
-    if (el) {
-      Object.keys(elsRef.current).forEach((key) => {
-        if (Number(key) !== index && elsRef.current[Number(key)] === el) delete elsRef.current[Number(key)];
-      });
-      elsRef.current[index] = el;
-      applyPlaybackRef.current();
-    } else if (elsRef.current[index] && elsRef.current[index] !== adoptedRef.current?.el) {
-      delete elsRef.current[index];
+  const registerEl = useCallback((index: number, el: HTMLVideoElement, attached: boolean) => {
+    if (!attached) {
+      if (elsRef.current[index] === el) delete elsRef.current[index];
+      el.pause();
+      return;
     }
+    elsRef.current[index] = el;
+    applyPlaybackRef.current();
   }, []);
   const applyPlaybackRef = useRef(applyPlayback);
   applyPlaybackRef.current = applyPlayback;
@@ -797,7 +792,9 @@ export function PresetFeed({
   useEffect(() => {
     applyPlayback();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, userPaused]);
+    const video = elsRef.current[activeRef.current];
+    tickMirror(video, !userPaused && !soundOffRef.current && !autoMutedRef.current, soundOffRef.current || autoMutedRef.current);
+  }, [active, activeSrc, userPaused, adoptFailed]);
 
   // ----- tab tersembunyi: jeda; balik lagi: lanjut (kecuali user menjeda) -----
   useEffect(() => {
@@ -807,10 +804,10 @@ export function PresetFeed({
     const tick = () => {
       const v = activeVideo();
       // Chromium menjeda <video> sendiri saat tab/app disembunyikan; begitu terlihat lagi, lanjutkan.
-      if (isBgAudioOn() && !document.hidden && v && v.paused && !pausedRef.current && v.readyState >= 2) {
+      if (isBgAudioOn() && !document.hidden && v && v.paused && !pausedRef.current && !scrubbingRef.current && v.readyState >= 2) {
         applyPlaybackRef.current();
       }
-      tickMirror(v, !pausedRef.current && !soundOffRef.current, soundOffRef.current);
+      tickMirror(v, !pausedRef.current && !scrubbingRef.current && !soundOffRef.current && !autoMutedRef.current, soundOffRef.current || autoMutedRef.current);
     };
     const onVis = () => {
       if (document.hidden) {
@@ -843,7 +840,7 @@ export function PresetFeed({
     const unlockSound = () => {
       if (!autoMutedRef.current || soundOffRef.current) return;
       const el = elsRef.current[activeRef.current];
-      if (!el) return;
+      if (!el || mirrorOwnsSound(el)) return;
       autoMutedRef.current = false;
       el.muted = false;
     };
@@ -914,7 +911,12 @@ export function PresetFeed({
     closedRef.current = true;
     const last = activeRef.current;
     const adoptedActive = Boolean(adoptedRef.current) && last === startIndex;
-    const time = elsRef.current[last]?.currentTime ?? 0;
+    const activeEl = elsRef.current[last];
+    const time = activeEl?.currentTime ?? 0;
+    stopMirror(activeEl, true);
+    for (const video of Object.values(elsRef.current)) {
+      if (video !== adoptedRef.current?.el || !adoptedActive) video.pause();
+    }
     releaseAdopted(adoptedActive);
     onClose(last, { time, adoptedActive });
   }
@@ -1018,6 +1020,8 @@ export function PresetFeed({
     const next = !soundOffRef.current;
     soundOffRef.current = next;
     setSoundOff(next);
+    if (next) stopMirror(elsRef.current[activeRef.current], true);
+    autoMutedRef.current = false;
     Object.values(elsRef.current).forEach((el) => {
       el.muted = next;
     });
@@ -1034,7 +1038,7 @@ export function PresetFeed({
   // ----- ketuk video: putar / jeda -----
   const togglePlay = useCallback(() => {
     const el = elsRef.current[activeRef.current];
-    if (el?.muted && !soundOffRef.current) {
+    if (el?.muted && autoMutedRef.current && !soundOffRef.current && !mirrorOwnsSound(el)) {
       // autoplay sempat dibisukan browser: ketukan pertama membunyikan
       autoMutedRef.current = false;
       el.muted = false;
@@ -1185,6 +1189,7 @@ export function PresetFeed({
           const playable =
             Boolean(item.playUrl) && !isTikTokUrlExpired(item.playUrl) && !failed[item.url];
           const poster = item.thumb || item.thumbFallback;
+          const adopted = idx === startIndex && adopt && !adoptFailed;
           const busy = known?.state === "running";
           const ratio = ratios[item.url];
           const contain = ratio !== undefined && ratio >= COVER_MAX_RATIO;
@@ -1208,12 +1213,12 @@ export function PresetFeed({
                     onLoad={(e) => onPosterLoad(item.url, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
                   />
                 ) : null}
-                <div className="feed-stage" ref={idx === startIndex && adopt ? adoptHostRef : undefined}>
-                  {poster && !(near && playable) && !(idx === startIndex && adopt) ? (
+                <div className="feed-stage" ref={adopted ? adoptHostRef : undefined}>
+                  {poster && !(near && playable) && !adopted ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img className="feed-poster" src={poster} alt="" referrerPolicy="no-referrer" />
                   ) : null}
-                  {near && playable && !(idx === startIndex && adopt) ? (
+                  {near && playable && !adopted ? (
                     <FeedVideo
                       item={item}
                       index={idx}

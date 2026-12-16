@@ -56,6 +56,11 @@ export function syncBgAudioToNative(): void {
 
 let mirror: HTMLAudioElement | null = null;
 let mirrorSrc = "";
+let mirrorOwner: { video: HTMLVideoElement; muted: boolean } | null = null;
+
+export function mirrorOwnsSound(video: HTMLVideoElement): boolean {
+  return mirrorOwner?.video === video;
+}
 
 function ensureMirror(): HTMLAudioElement {
   if (mirror) return mirror;
@@ -85,15 +90,17 @@ export function tickMirror(video: HTMLVideoElement | null | undefined, active: b
     stopMirror(video, soundOff);
     return false;
   }
-  if (document.hidden) return mirror !== null && !mirror.paused;
   if (!video || !active || !isBgAudioOn()) {
     stopMirror(video, soundOff);
     return false;
   }
+  if (document.hidden) return mirrorOwnsSound(video) && mirror !== null && !mirror.paused;
   const src = video.currentSrc || video.src;
   if (!src) return false;
+  if (mirrorOwner?.video !== video || mirrorSrc !== src) stopMirror();
   const a = ensureMirror();
-  if (mirrorSrc !== src) {
+  if (!mirrorOwner) {
+    mirrorOwner = { video, muted: video.muted };
     mirrorSrc = src;
     a.src = src;
     try {
@@ -107,7 +114,14 @@ export function tickMirror(video: HTMLVideoElement | null | undefined, active: b
     if (!a.paused) a.pause();
     return false;
   }
-  if (a.readyState >= 1 && Math.abs(a.currentTime - video.currentTime) > 0.35) {
+  const duration = video.duration;
+  const drift = Math.abs(a.currentTime - video.currentTime);
+  // Both media elements loop independently. Near the seam their raw times can differ
+  // by almost a full clip while their playback positions are still close.
+  const loopDrift = video.loop && Number.isFinite(duration) && duration > 0
+    ? Math.min(drift % duration, duration - (drift % duration))
+    : drift;
+  if (a.readyState >= 1 && !a.seeking && !video.seeking && loopDrift > 0.35) {
     try {
       a.currentTime = video.currentTime;
     } catch {
@@ -120,9 +134,9 @@ export function tickMirror(video: HTMLVideoElement | null | undefined, active: b
 
 /** Tab terlihat lagi: videonya yang menyusul posisi audio (yang tetap jalan selama di latar belakang). */
 export function syncVideoToMirror(video: HTMLVideoElement | null | undefined): void {
-  if (!mirror || !video) return;
+  if (!mirror || !video || !mirrorOwnsSound(video)) return;
   const t = mirror.currentTime;
-  if (Number.isFinite(t) && t > 0 && (video.currentSrc || video.src) === mirrorSrc) {
+  if (!mirror.paused && Number.isFinite(t) && (video.currentSrc || video.src) === mirrorSrc) {
     try {
       video.currentTime = t;
     } catch {
@@ -139,6 +153,10 @@ export function stopMirror(video?: HTMLVideoElement | null, keepMuted = false): 
     mirror.load();
     mirror = null;
     mirrorSrc = "";
-    if (video && !keepMuted) video.muted = false;
+  }
+  if (mirrorOwner) {
+    const owner = mirrorOwner;
+    mirrorOwner = null;
+    owner.video.muted = owner.video === video && keepMuted ? true : owner.muted;
   }
 }
