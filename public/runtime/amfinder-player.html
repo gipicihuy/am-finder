@@ -5,14 +5,43 @@
 (function(){
   var origFetch = window.fetch;
   window.fetch = function(input, init) {
-    var url = typeof input === 'string' ? input : (input && input.url) || '';
-    if (url.indexOf('/api/default-preset') !== -1 || url.indexOf('/api/presets') !== -1 || url.indexOf('/api/server-presets') !== -1 || url.indexOf('/api/project-xml') !== -1 || url.indexOf('/api/sample-media') !== -1 || url.indexOf('/api/effect-bundle') !== -1 || url.indexOf('/api/effect-bin') !== -1 || url.indexOf('/api/effect-xml') !== -1 || url.indexOf('/api/shape-bin') !== -1 || url.indexOf('/api/shape-xml') !== -1 || /\/preset(?:\?|$)/.test(url)) {
+    var url = String(typeof input === 'string' ? input : (input && (input.url || input.href)) || input || '');
+    if (/\/preset\/?(?:\?|$)/.test(url)) {
+      return Promise.resolve(new Response('<scene title="AM Finder" width="1080" height="1920" totalTime="1000" fps="60" bgcolor="#ff0f0f10"><shape id="1" startTime="0" endTime="1000" fillType="color" fillColor="#ff0f0f10" s=".rect"><transform><location value="540,960,0"/><scale value="1,1"/></transform></shape></scene>', {
+        status: 200,
+        headers: { 'Content-Type': 'application/xml' }
+      }));
+    }
+    if (url.indexOf('/api/default-preset') !== -1 || url.indexOf('/api/presets') !== -1 || url.indexOf('/api/server-presets') !== -1 || url.indexOf('/api/project-xml') !== -1 || url.indexOf('/api/sample-media') !== -1 || url.indexOf('/api/effect-bundle') !== -1 || url.indexOf('/api/effect-bin') !== -1 || url.indexOf('/api/effect-xml') !== -1 || url.indexOf('/api/shape-bin') !== -1 || url.indexOf('/api/shape-xml') !== -1) {
       return Promise.resolve(new Response(JSON.stringify({ ok: false, presets: [], projects: [] }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' }
       }));
     }
     return origFetch.apply(this, arguments);
+  };
+  var origXhrOpen = XMLHttpRequest.prototype.open;
+  var origXhrSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function(method, url) {
+    this.__amStubUrl = String(url || '');
+    return origXhrOpen.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function() {
+    if (/\/preset\/?(?:\?|$)/.test(this.__amStubUrl || '')) {
+      var self = this;
+      var xml = '<scene title="AM Finder" width="1080" height="1920" totalTime="1000" fps="60" bgcolor="#ff0f0f10"><shape id="1" startTime="0" endTime="1000" fillType="color" fillColor="#ff0f0f10" s=".rect"><transform><location value="540,960,0"/><scale value="1,1"/></transform></shape></scene>';
+      setTimeout(function() {
+        Object.defineProperty(self, 'readyState', { value: 4, configurable: true });
+        Object.defineProperty(self, 'status', { value: 200, configurable: true });
+        Object.defineProperty(self, 'responseText', { value: xml, configurable: true });
+        Object.defineProperty(self, 'response', { value: xml, configurable: true });
+        if (typeof self.onreadystatechange === 'function') self.onreadystatechange();
+        if (typeof self.onload === 'function') self.onload();
+        self.dispatchEvent(new Event('load'));
+      }, 0);
+      return;
+    }
+    return origXhrSend.apply(this, arguments);
   };
 })();
 </script>
@@ -3306,9 +3335,11 @@ return r;
     if (activeBlobUrl) {
       try { URL.revokeObjectURL(activeBlobUrl); } catch (_) {}
     }
-    activeBlobUrl = URL.createObjectURL(new Blob([xmlText], { type: 'application/xml' }));
+    var bootErr = document.getElementById('bootError');
+    if (bootErr) bootErr.hidden = true;
+    var xmlFile = new File([xmlText], ((payload.title || 'preset').replace(/[^a-zA-Z0-9_-]/g, '_') || 'preset') + '.xml', { type: 'application/xml' });
     if (window.AM && typeof window.AM.loadPreset === 'function') {
-      await window.AM.loadPreset(activeBlobUrl);
+      await window.AM.loadPreset(xmlFile);
       if (typeof window.__amApplyQuality === 'function') window.__amApplyQuality();
       try {
         if (typeof window.AM.play === 'function') window.AM.play();
