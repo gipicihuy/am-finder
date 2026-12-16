@@ -77,6 +77,8 @@ export function Finder({
   initialMode,
   initialQuery,
   initialUrl,
+  autoScan = true,
+  showSourceLink = false,
   hideTabs = false,
   idleExtra,
   shortPlaceholder = false,
@@ -96,6 +98,8 @@ export function Finder({
   initialQuery?: string;
   /** Link video yang langsung ditempel ke kolom URL waktu komponen ke-mount. */
   initialUrl?: string;
+  autoScan?: boolean;
+  showSourceLink?: boolean;
 } = {}) {
   const [value, setValue] = useState("");
   const [phase, setPhase] = useState<Phase>("idle");
@@ -286,7 +290,7 @@ export function Finder({
       /* history bisa diblokir — pencarian tetap jalan */
     }
     setValue(initialUrl);
-    search(initialUrl);
+    if (autoScan) search(initialUrl);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -575,7 +579,7 @@ export function Finder({
             </span>
           </span>
           <button className="btn-primary" type="submit" disabled={phase === "running"}>
-            {phase === "running" ? ui.buttons.searching : ui.buttons.search}
+            {phase === "running" ? ui.buttons.searching : showSourceLink ? ui.search.getPreset : ui.buttons.search}
           </button>
         </form>
         <div className="chips">
@@ -614,7 +618,7 @@ export function Finder({
         </div>
       ) : null}
 
-      {phase === "done" && result ? <ResultView result={result} /> : null}
+      {phase === "done" && result ? <ResultView result={result} sourceLink={showSourceLink ? extractVideoUrl(result.videoUrl || value) ?? undefined : undefined} /> : null}
 
       {phase === "done" && result && (result.presetLinks?.length ?? 0) > 0 ? (
         <FoundToast count={result.presetLinks?.length ?? 0} />

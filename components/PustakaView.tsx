@@ -8,7 +8,7 @@ import { SectionOrnament } from "@/components/Ornament";
 import { TikTokLogo, YouTubeLogo } from "@/components/SupportedLinks";
 import { format } from "@/lib/i18n";
 import { HISTORY_UPDATED_EVENT, readHistoryEntries, type HistoryEntry } from "@/lib/history";
-import { youtubeId } from "@/lib/tiktok-link";
+import { extractVideoUrl, presetPathOf, shortCodeOf, youtubeId } from "@/lib/tiktok-link";
 
 // Halaman Pustaka sesuai mockups/pustaka.html: tab filter, urutan + cari,
 // lalu daftar Koleksi. Datanya dari riwayat di perangkat (HISTORY_KEY).
@@ -92,6 +92,18 @@ function CollageCell({ entry }: { entry?: HistoryEntry }) {
   );
 }
 
+function libraryDetail(entry: HistoryEntry): string | null {
+  const url = extractVideoUrl(entry.url);
+  if (!url) return null;
+  const short = shortCodeOf(url);
+  const path = (entry.detailPath && /^\/preset\/(?:tiktok|youtube)\/[\w-]+$/.test(entry.detailPath) ? entry.detailPath : null)
+    ?? presetPathOf(url)
+    ?? (short && /[a-z]/i.test(short) ? `/preset/tiktok/${short}` : "/preset");
+  const params = new URLSearchParams({ url });
+  if (entry.found !== true) params.set("scan", "manual");
+  return `${path}?${params}`;
+}
+
 export function PustakaView() {
   const ui = useUi();
   const { locale } = useLocale();
@@ -103,6 +115,31 @@ export function PustakaView() {
   const [query, setQuery] = useState("");
   const [listAll, setListAll] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const snapshot = window.history.state?.amfLibrary;
+    if (!snapshot) return;
+    setView(snapshot.view);
+    setNewestFirst(snapshot.newestFirst);
+    setSearchOpen(snapshot.searchOpen);
+    setQuery(snapshot.query);
+    setListAll(snapshot.listAll);
+  }, []);
+
+  useEffect(() => {
+    const snapshot = window.history.state?.amfLibrary;
+    if (!loaded || !snapshot) return;
+    const frame = requestAnimationFrame(() => window.scrollTo(0, snapshot.scrollY));
+    return () => cancelAnimationFrame(frame);
+  }, [loaded]);
+
+  function rememberLibraryView() {
+    window.history.replaceState({
+      ...window.history.state,
+      amfLibrary: { view, newestFirst, searchOpen, query, listAll, scrollY: window.scrollY },
+    }, "");
+  }
+
 
   // Waktu relatif ("5 menit yang lalu") diperbarui tiap 30 detik.
   useEffect(() => {
@@ -323,7 +360,7 @@ export function PustakaView() {
             <div className="history-list">
               <section className="history-group">
                 {list.map((entry) => (
-                  <HistoryRow key={entry.url} entry={entry} locale={locale} ui={ui} now={now} />
+                  <HistoryRow key={entry.url} entry={entry} locale={locale} ui={ui} now={now} internalHref={libraryDetail(entry)} onNavigate={rememberLibraryView} />
                 ))}
               </section>
             </div>

@@ -185,15 +185,19 @@ export function HistoryRow({
   locale,
   ui,
   now,
+  internalHref,
+  onNavigate,
 }: {
   entry: HistoryEntry;
   locale: Locale;
   ui: ReturnType<typeof useUi>;
+  internalHref?: string | null;
+  onNavigate?: () => void;
   /** Kalau diisi, waktu tampil relatif ("5 menit yang lalu") dan bukan jam. */
   now?: number;
 }) {
   const isMissing = entry.found === false;
-  const href = isMissing ? null : entry.detailPath || entry.url;
+  const href = internalHref !== undefined ? internalHref : isMissing ? null : entry.detailPath || entry.url;
   const label = format(ui.history.openLabel, { title: entry.title || entry.url });
   const body = <RowBody entry={entry} locale={locale} ui={ui} now={now} />;
 
@@ -205,7 +209,7 @@ export function HistoryRow({
 
   if (href.startsWith("/")) {
     return (
-      <Link className="history-row" href={href} aria-label={label}>
+      <Link className="history-row" href={href} aria-label={label} onNavigate={onNavigate}>
         {body}
       </Link>
     );

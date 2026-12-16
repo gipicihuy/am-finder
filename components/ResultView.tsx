@@ -1209,7 +1209,7 @@ export function PresetList({
   );
 }
 
-export function ResultView({ result }: { result: FindResult }) {
+export function ResultView({ result, sourceLink }: { result: FindResult; sourceLink?: string }) {
   const ui = useUi();
   const [allowMotion, setAllowMotion] = useState(true);
   const [downloadState, setDownloadState] = useState<DownloadState>({ status: "idle" });
@@ -1674,6 +1674,11 @@ export function ResultView({ result }: { result: FindResult }) {
               </dt>
               <dd className="meta-account">
                 <span>{result.author || ui.result.noAccount}</span>
+                {sourceLink && /^https?:\/\//i.test(sourceLink) ? (
+                  <>{" "}<a href={sourceLink} target="_blank" rel="noopener noreferrer">
+                    {isYt ? "YouTube" : "TikTok"} ↗
+                  </a></>
+                ) : null}
               </dd>
             </div>
           {comments ? (

@@ -5,6 +5,7 @@ import { Finder } from "@/components/Finder";
 import { SectionOrnament } from "@/components/Ornament";
 import { getOgMeta, isPreviewBot } from "@/lib/og-meta";
 import { getLocale } from "@/lib/locale-server";
+import { extractVideoUrl, presetPathOf, shortCodeOf } from "@/lib/tiktok-link";
 import { getUi } from "@/lib/ui";
 
 // Sengaja force-dynamic: alamat ini bisa sangat banyak (satu per video) dan
@@ -110,10 +111,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-export default async function PresetPage({ params }: PageProps) {
+export default async function PresetPage({ params, searchParams }: PageProps & { searchParams: Promise<{ scan?: string; url?: string }> }) {
   const { source, id } = await params;
   const parsed = parse(source, id);
   if (!parsed) notFound();
+  const query = await searchParams;
+  const requested = extractVideoUrl(typeof query.url === "string" ? query.url : undefined);
+  const path = `/preset/${parsed.source}/${parsed.id}`;
+  const matches = requested && (presetPathOf(requested) === path ||
+    (parsed.source === "tiktok" && shortCodeOf(requested) === parsed.id));
 
   return (
     <>
@@ -126,7 +132,7 @@ export default async function PresetPage({ params }: PageProps) {
       {/* Sama persis dengan beranda, cuma kolom linknya sudah terisi dan
           pengecekannya langsung jalan. Tombol tab di dalam Finder juga yang
           bikin orang bisa langsung nyari preset lain tanpa harus balik dulu. */}
-      <Finder initialMode="url" initialUrl={videoUrlOf(parsed)} />
+      <Finder initialMode="url" initialUrl={matches ? requested : videoUrlOf(parsed)} autoScan={query.scan !== "manual"} showSourceLink />
     </>
   );
 }
