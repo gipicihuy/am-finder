@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { isLocale, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, type Locale } from "@/lib/i18n";
+import { DEFAULT_LOCALE, isLocale, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, type Locale } from "@/lib/i18n";
 import { getUi, type UiTexts } from "@/lib/ui";
 
 type LocaleContextValue = {
@@ -41,6 +41,14 @@ export function LocaleProvider({
       setLocaleState(next);
       document.cookie = `${LOCALE_COOKIE}=${next}; path=/; max-age=${LOCALE_COOKIE_MAX_AGE}; samesite=lax`;
       document.documentElement.lang = next;
+      try {
+        const u = new URL(window.location.href);
+        if (next === DEFAULT_LOCALE) u.searchParams.delete("lang");
+        else u.searchParams.set("lang", next);
+        window.history.replaceState(null, "", `${u.pathname}${u.search}${u.hash}`);
+      } catch {
+        /* abaikan */
+      }
       startTransition(() => router.refresh());
     },
     [router],

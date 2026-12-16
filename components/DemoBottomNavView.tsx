@@ -6,7 +6,8 @@ import { DemoRenderProvider, type DemoRenderTarget } from "@/components/DemoRend
 import { Finder } from "@/components/Finder";
 import { PustakaView } from "@/components/PustakaView";
 import { LiquidTabBar, type LiquidTabDefinition } from "@/components/LiquidTabBar";
-import { useUi } from "@/components/LocaleProvider";
+import { DEFAULT_LOCALE } from "@/lib/i18n";
+import { useLocale, useUi } from "@/components/LocaleProvider";
 import { SectionOrnament } from "@/components/Ornament";
 import { Faq } from "@/components/Faq";
 import { JelajahView } from "@/components/JelajahView";
@@ -161,6 +162,7 @@ export function DemoBottomNavView({
   initialQuery: string;
 }) {
   const ui = useUi();
+  const { locale } = useLocale();
   const router = useRouter();
   const [active, setActive] = useState<NavId>(initialTab);
 
@@ -169,13 +171,25 @@ export function DemoBottomNavView({
       setActive(next);
       if (!enableWebRender && typeof window !== "undefined") {
         const target = ROUTE_BY_TAB[next];
-        if (window.location.pathname !== target) {
-          window.history.pushState(null, "", target);
+        const nextUrl = locale === DEFAULT_LOCALE ? target : `${target}?lang=${encodeURIComponent(locale)}`;
+        if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+          window.history.pushState(null, "", nextUrl);
         }
       }
     },
-    [enableWebRender],
+    [enableWebRender, locale],
   );
+
+  useEffect(() => {
+    if (enableWebRender || typeof window === "undefined") return;
+    if (locale !== DEFAULT_LOCALE) {
+      const sp = new URLSearchParams(window.location.search);
+      if (!sp.get("lang")) {
+        sp.set("lang", locale);
+        window.history.replaceState(null, "", `${window.location.pathname}?${sp.toString()}${window.location.hash}`);
+      }
+    }
+  }, [enableWebRender, locale]);
 
   useEffect(() => {
     if (enableWebRender) return;
