@@ -137,7 +137,7 @@ const LABEL_KEYS: Record<NavId, "viaUrl" | "find" | "jelajah" | "history"> = {
   history: "history",
 };
 
-export function DemoBottomNavView() {
+export function DemoBottomNavView({ enableWebRender }: { enableWebRender: boolean }) {
   const ui = useUi();
   const router = useRouter();
   const [active, setActive] = useState<NavId>("url");
@@ -181,7 +181,7 @@ export function DemoBottomNavView() {
   );
 
   return (
-    <DemoRenderProvider value={{ openWebRenderer }}>
+    <DemoRenderProvider value={enableWebRender ? { openWebRenderer } : null}>
     <div className="demo-nav-page">
       {active === "jelajah" ? (
         <JelajahView

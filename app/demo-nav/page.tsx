@@ -10,5 +10,5 @@ export const metadata: Metadata = {
 };
 
 export default function DemoNavPage() {
-  return <DemoBottomNavView />;
+  return <DemoBottomNavView enableWebRender={true} />;
 }
