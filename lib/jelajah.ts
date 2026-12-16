@@ -1,8 +1,10 @@
 /**
  * Urutan deterministik untuk feed Jelajah.
  *
- * Untuk pool N dan seed S, item ke-i di satu epoch = (offset + i*step) mod N
+ * Untuk kelompok N item dan seed S, item ke-i di satu epoch = (offset + i*step) mod N
  * dengan step koprima N, jadi satu epoch = permutasi penuh tanpa pengulangan.
+ * Tiap kelompok punya permutasi sendiri. Feed menyelingi kelompok terbaru
+ * dengan stok lain; cursor tetap menunjuk posisi dalam gabungan keduanya.
  * Offset/step diturunkan dari PRNG kecil (seed + epoch), bukan dengan
  * mengocok array - tidak ada alokasi seukuran N per request.
  */
@@ -70,11 +72,22 @@ export function jelajahPage(
   const i = n > 0 ? Math.min(Math.max(0, cursor.i), n - 1) : 0;
   if (n === 0) return { indices: [], nextCursor: formatCursor({ epoch, i: 0 }) };
 
-  const { offset, step } = permutationFor(seed, epoch, n);
+  const recentCount = Math.ceil(n / 4);
+  const archiveCount = n - recentCount;
+  const recent = permutationFor(seed, epoch, recentCount);
+  const archive = permutationFor(seed ^ 0x517cc1b7, epoch, archiveCount);
+  // Three recent slots per five while both groups have entries. Clamp the
+  // prefix count so each position stays stable across different page sizes.
+  const recentBefore = (position: number) =>
+    Math.min(recentCount, Math.max(position - archiveCount, Math.floor((3 * position + 2) / 5)));
   const count = Math.min(limit, n - i);
   const indices: number[] = new Array(count);
   for (let k = 0; k < count; k++) {
-    indices[k] = (offset + (i + k) * step) % n;
+    const position = i + k;
+    const usedRecent = recentBefore(position);
+    indices[k] = recentBefore(position + 1) > usedRecent
+      ? (recent.offset + usedRecent * recent.step) % recentCount
+      : recentCount + (archive.offset + (position - usedRecent) * archive.step) % archiveCount;
   }
 
   const next: JelajahCursor = i + count >= n ? { epoch: epoch + 1, i: 0 } : { epoch, i: i + count };

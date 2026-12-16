@@ -164,6 +164,15 @@ function buildIndex(key: string, data: Record<string, RawEntry>): PresetIndex {
     jelajah.push(item);
   }
 
+  // TikTok numeric video IDs encode creation time in their high bits.
+  // Sort once when the cache index is rebuilt, with unknown IDs at the end.
+  const numericId = (id: string) => /^\d{15,20}$/.test(id) ? id.padStart(20, "0") : "";
+  jelajah.sort((a, b) => {
+    const left = numericId(a.videoId);
+    const right = numericId(b.videoId);
+    return left < right ? 1 : left > right ? -1 : 0;
+  });
+
   return { key, all, jelajah, byVideoId };
 }
 
