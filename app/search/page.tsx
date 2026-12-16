@@ -25,10 +25,30 @@ export async function generateMetadata({
   const { q } = await searchParams;
   const query = cleanQuery(q);
   const { meta } = getUi(await getLocale());
+  const title = query
+    ? `${format(meta.searchQueryTitle, { q: query })} | AM Preset Finder`
+    : `${meta.searchTitle} | AM Preset Finder`;
+  const description = meta.searchDescription;
+  const url = query
+    ? `https://amfinder.web.id/search?q=${encodeURIComponent(query)}`
+    : "https://amfinder.web.id/search";
   return {
-    title: query
-      ? `${format(meta.searchQueryTitle, { q: query })} | AM Preset Finder`
-      : `${meta.searchTitle} | AM Preset Finder`,
+    title,
+    description,
+    openGraph: {
+      type: "website",
+      siteName: "AM Preset Finder",
+      url,
+      title,
+      description,
+      images: [{ url: "/og-image.png", width: 1200, height: 630, alt: title }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: ["/og-image.png"],
+    },
     robots: { index: false, follow: false },
   };
 }
