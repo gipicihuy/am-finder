@@ -23,7 +23,7 @@ export async function generateMetadata({
       type: "website",
       siteName: "AM Preset Finder",
       locale: OG_LOCALES[locale],
-      url: `https://amfinder.web.id/history?lang=${locale}`,
+      url: "https://amfinder.web.id/history",
       title,
       description,
       images: [{ url: "/og-image.png", width: 1200, height: 630, alt: title }],

@@ -41,13 +41,6 @@ export function LocaleProvider({
       setLocaleState(next);
       document.cookie = `${LOCALE_COOKIE}=${next}; path=/; max-age=${LOCALE_COOKIE_MAX_AGE}; samesite=lax`;
       document.documentElement.lang = next;
-      try {
-        const u = new URL(window.location.href);
-        u.searchParams.set("lang", next);
-        window.history.replaceState(null, "", `${u.pathname}${u.search}${u.hash}`);
-      } catch {
-        /* abaikan */
-      }
       startTransition(() => router.refresh());
     },
     [router],

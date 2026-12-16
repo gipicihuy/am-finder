@@ -16,7 +16,7 @@ export const LOCALE_CODES: Record<(typeof LOCALES)[number], string> = {
 
 export type Locale = (typeof LOCALES)[number];
 
-export const DEFAULT_LOCALE: Locale = "en";
+export const DEFAULT_LOCALE: Locale = "id";
 
 export const LOCALE_COOKIE = "am-locale";
 

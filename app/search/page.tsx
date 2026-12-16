@@ -30,10 +30,9 @@ export async function generateMetadata({
     ? `${format(meta.searchQueryTitle, { q: query })} | AM Preset Finder`
     : `${meta.searchTitle} | AM Preset Finder`;
   const description = meta.searchDescription;
-  const qs = new URLSearchParams();
-  if (query) qs.set("q", query);
-  qs.set("lang", locale);
-  const url = `https://amfinder.web.id/search?${qs.toString()}`;
+  const url = query
+    ? `https://amfinder.web.id/search?q=${encodeURIComponent(query)}`
+    : "https://amfinder.web.id/search";
   return {
     title,
     description,
