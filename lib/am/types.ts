@@ -191,4 +191,7 @@ export const SUPPORTED_EFFECT_IDS = new Set<string>([
   "com.alightcreative.effects.colorize",
   "com.alightcreative.effects.lensblur2",
   "com.alightcreative.effects.glowscan",
+  "com.alightcreative.effects.textspacing",
+  "com.alightcreative.effects.texttransform",
+  "com.alightcreative.effects.drawing.progress",
 ]);

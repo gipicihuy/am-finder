@@ -946,6 +946,21 @@ void main() {
     return;
   }
 
+  // 35: drawing.progress (startFrac, endFrac, 0, 0)
+  if (uEffectId == 35) {
+    vec4 texColor = texture(uTex, vUv);
+    vec2 d = layerNorm() - 0.5;
+    float p = mod(atan(d.x, -d.y) + 6.2831853, 6.2831853) / 6.2831853;
+    float lo = min(uP0.x, uP0.y);
+    float hi = max(uP0.x, uP0.y);
+    if (p < lo || p > hi) {
+      outColor = vec4(0.0);
+      return;
+    }
+    outColor = texColor;
+    return;
+  }
+
   outColor = texture(uTex, vUv);
 }`;
 
@@ -1081,6 +1096,8 @@ export class AmWebGLRenderer {
   private slotTextures = new Map<string, { tex: WebGLTexture; src: SlotMediaSource; lastVideoTime?: number }>();
   private placeholderTextures = new Map<string, WebGLTexture>();
   private textTextures = new Map<string, { tex: WebGLTexture; width: number; height: number }>();
+  private dynamicTextTextures = new Map<string, { tex: WebGLTexture; canvas: HTMLCanvasElement; width: number; height: number }>();
+  private shapeStrokeTextures = new Map<string, { tex: WebGLTexture; width: number; height: number }>();
   private embedFbos = new Map<string, FboTarget>();
   private disposed = false;
   /** true di antara event webglcontextlost dan webglcontextrestored. */
@@ -1181,6 +1198,8 @@ export class AmWebGLRenderer {
     for (const [, fbo] of this.embedFbos) this.deleteFbo(fbo);
     this.embedFbos.clear();
     this.textTextures.clear();
+    this.dynamicTextTextures.clear();
+    this.shapeStrokeTextures.clear();
     this.placeholderTextures.clear();
 
     this.initGlResources();
@@ -1629,11 +1648,18 @@ export class AmWebGLRenderer {
         gradEnd = s.gradientEndColor ?? [0, 0, 0, 0.85];
         gradAngle = ((s.gradientAngle ?? 90) * Math.PI) / 180;
       } else if (s.fillType === "none" && !liftTex) {
-        return;
+        if (s.strokeWidth > 0 && s.strokeColor) {
+          const stEntry = this.getOrCreateShapeStrokeTexture(s, w, h);
+          tex = stEntry.tex;
+          texW = stEntry.width;
+          texH = stEntry.height;
+        } else {
+          return;
+        }
       }
     } else if (layer.kind === "text") {
       const t = layer as AmTextLayer;
-      const tEntry = this.getOrCreateTextTexture(t);
+      const tEntry = this.getOrCreateTextTexture(t, normT);
       tex = tEntry.tex;
       w = tEntry.width;
       h = tEntry.height;
@@ -1769,7 +1795,8 @@ export class AmWebGLRenderer {
       id === "com.alightcreative.replacecolor" ||
       id === "com.alightcreative.gradientoverlay" ||
       id === "com.alightcreative.gradientoverlay2" ||
-      id === "com.alightcreative.effects.glowscan"
+      id === "com.alightcreative.effects.glowscan" ||
+      id === "com.alightcreative.effects.drawing.progress"
     );
   }
 
@@ -2255,6 +2282,13 @@ export class AmWebGLRenderer {
         );
         return true;
       }
+      case "com.alightcreative.effects.drawing.progress": {
+        const start = evaluateAnyProp(eff.props.start, normT, 0);
+        const end = evaluateAnyProp(eff.props.end, normT, 100);
+        effectCode = 35;
+        p0 = [Math.max(0, Math.min(1, start / 100)), Math.max(0, Math.min(1, end / 100)), 0, 0];
+        break;
+      }
       default:
         return false;
     }
@@ -2381,30 +2415,41 @@ export class AmWebGLRenderer {
     return tex;
   }
 
-  private getOrCreateTextTexture(layer: AmTextLayer): { tex: WebGLTexture; width: number; height: number } {
-    const key = `${layer.id}:${layer.content}:${layer.fontSize}`;
-    const cached = this.textTextures.get(key);
+  private getOrCreateShapeStrokeTexture(
+    layer: AmShapeLayer,
+    w: number,
+    h: number,
+  ): { tex: WebGLTexture; width: number; height: number } {
+    const rw = Math.max(16, Math.min(2048, Math.round(w)));
+    const rh = Math.max(16, Math.min(2048, Math.round(h)));
+    const sw = Math.max(1, layer.strokeWidth || 4);
+    const sc = layer.strokeColor ?? [1, 1, 1, 1];
+    const key = `${layer.id}:${rw}x${rh}:${sw}:${sc.join(",")}`;
+    const cached = this.shapeStrokeTextures.get(key);
     if (cached) return cached;
 
     const canvas = document.createElement("canvas");
-    const w = Math.max(128, Math.min(2048, Math.ceil(layer.wrapWidth || 900)));
-    const h = Math.max(128, Math.ceil(layer.fontSize * 4));
-    canvas.width = w;
-    canvas.height = h;
+    canvas.width = rw;
+    canvas.height = rh;
     const ctx = canvas.getContext("2d")!;
-    ctx.clearRect(0, 0, w, h);
-    ctx.font = `700 ${layer.fontSize}px system-ui, -apple-system, sans-serif`;
-    ctx.textBaseline = "middle";
-    ctx.textAlign = layer.align;
-    const [r, g, b, a] = layer.color;
-    ctx.fillStyle = `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${a})`;
-    const x = layer.align === "left" ? 16 : layer.align === "right" ? w - 16 : w / 2;
-    const lines = layer.content.split(/\r?\n/);
-    const lineH = layer.fontSize * 1.2;
-    const startY = h / 2 - ((lines.length - 1) * lineH) / 2;
-    lines.forEach((line, idx) => {
-      ctx.fillText(line, x, startY + idx * lineH, w - 32);
-    });
+    ctx.clearRect(0, 0, rw, rh);
+    ctx.strokeStyle = `rgba(${Math.round((sc[0] ?? 1) * 255)},${Math.round((sc[1] ?? 1) * 255)},${Math.round((sc[2] ?? 1) * 255)},${sc[3] ?? 1})`;
+    ctx.lineWidth = sw;
+    const pad = sw / 2;
+    const iw = Math.max(1, rw - sw);
+    const ih = Math.max(1, rh - sw);
+    if (layer.shapeType === ".circle") {
+      ctx.beginPath();
+      ctx.ellipse(rw / 2, rh / 2, iw / 2, ih / 2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (layer.shapeType === ".roundrect") {
+      const r = Math.min(layer.roundness || 24, iw / 2, ih / 2);
+      ctx.beginPath();
+      ctx.roundRect(pad, pad, iw, ih, r);
+      ctx.stroke();
+    } else {
+      ctx.strokeRect(pad, pad, iw, ih);
+    }
 
     const gl = this.gl;
     const tex = gl.createTexture()!;
@@ -2415,11 +2460,228 @@ export class AmWebGLRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
 
-    const out = { tex, width: w, height: h };
-    this.textTextures.set(key, out);
+    const out = { tex, width: rw, height: rh };
+    this.shapeStrokeTextures.set(key, out);
     return out;
+  }
+
+  private getOrCreateTextTexture(layer: AmTextLayer, normT = 0): { tex: WebGLTexture; width: number; height: number } {
+    const spacingEff = layer.effects.find((e) => e.id === "com.alightcreative.effects.textspacing");
+    const transformEff = layer.effects.find((e) => e.id === "com.alightcreative.effects.texttransform");
+
+    if (!spacingEff && !transformEff) {
+      const key = `${layer.id}:${layer.content}:${layer.fontSize}`;
+      const cached = this.textTextures.get(key);
+      if (cached) return cached;
+
+      const canvas = document.createElement("canvas");
+      const w = Math.max(128, Math.min(2048, Math.ceil(layer.wrapWidth || 900)));
+      const h = Math.max(128, Math.ceil(layer.fontSize * 4));
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d")!;
+      ctx.clearRect(0, 0, w, h);
+      ctx.font = `700 ${layer.fontSize}px system-ui, -apple-system, sans-serif`;
+      ctx.textBaseline = "middle";
+      ctx.textAlign = layer.align;
+      const [r, g, b, a] = layer.color;
+      ctx.fillStyle = `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${a})`;
+      const x = layer.align === "left" ? 16 : layer.align === "right" ? w - 16 : w / 2;
+      const lines = layer.content.split(/\r?\n/);
+      const lineH = layer.fontSize * 1.2;
+      const startY = h / 2 - ((lines.length - 1) * lineH) / 2;
+      lines.forEach((line, idx) => {
+        ctx.fillText(line, x, startY + idx * lineH, w - 32);
+      });
+
+      const gl = this.gl;
+      const tex = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+
+      const out = { tex, width: w, height: h };
+      this.textTextures.set(key, out);
+      return out;
+    }
+
+    const lines = layer.content.split(/\r?\n/);
+    const letterSp = spacingEff ? evaluateAnyProp(spacingEff.props.letterspacing, normT, 0) * layer.fontSize * 0.5 : 0;
+    const lineMult = spacingEff ? Math.max(0.1, evaluateAnyProp(spacingEff.props.linespacing, normT, 1)) : 1;
+    const lineH = layer.fontSize * 1.2 * lineMult;
+
+    const w = Math.max(128, Math.min(2048, Math.ceil(layer.wrapWidth || 900)));
+    const h = Math.max(128, Math.min(2048, Math.ceil(Math.max(layer.fontSize * 4, lines.length * lineH + layer.fontSize * 2))));
+
+    let dyn = this.dynamicTextTextures.get(layer.id);
+    if (!dyn) {
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const tex = this.gl.createTexture()!;
+      this.gl.bindTexture(this.gl.TEXTURE_2D, tex);
+      this.gl.texParameteri(this.gl.TEXTURE_2D, this.gl.TEXTURE_MIN_FILTER, this.gl.LINEAR);
+      this.gl.texParameteri(this.gl.TEXTURE_2D, this.gl.TEXTURE_MAG_FILTER, this.gl.LINEAR);
+      this.gl.texParameteri(this.gl.TEXTURE_2D, this.gl.TEXTURE_WRAP_S, this.gl.CLAMP_TO_EDGE);
+      this.gl.texParameteri(this.gl.TEXTURE_2D, this.gl.TEXTURE_WRAP_T, this.gl.CLAMP_TO_EDGE);
+      dyn = { tex, canvas, width: w, height: h };
+      this.dynamicTextTextures.set(layer.id, dyn);
+    } else if (dyn.width !== w || dyn.height !== h) {
+      dyn.canvas.width = w;
+      dyn.canvas.height = h;
+      dyn.width = w;
+      dyn.height = h;
+    }
+
+    const ctx = dyn.canvas.getContext("2d")!;
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = `700 ${layer.fontSize}px system-ui, -apple-system, sans-serif`;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+
+    const [br, bg, bb, ba] = layer.color;
+    const startY = h / 2 - ((lines.length - 1) * lineH) / 2;
+
+    // Bangun daftar unit (letter / word / line)
+    const compMode = transformEff ? Math.round(evaluateAnyProp(transformEff.props.component, normT, 1)) : 1;
+    type TextUnit = { text: string; cx: number; cy: number; x: number; y: number };
+    const units: TextUnit[] = [];
+
+    lines.forEach((line, li) => {
+      const ly = startY + li * lineH;
+      const chars = Array.from(line);
+      const charWidths = chars.map((ch) => ctx.measureText(ch).width);
+      const totalW = charWidths.reduce((a, b) => a + b, 0) + Math.max(0, chars.length - 1) * letterSp;
+      let cursorX = layer.align === "left" ? 16 : layer.align === "right" ? w - 16 - totalW : (w - totalW) / 2;
+
+      if (compMode === 3) {
+        units.push({ text: line, cx: cursorX + totalW / 2, cy: ly, x: cursorX, y: ly });
+        return;
+      }
+      if (compMode === 2) {
+        let word = "";
+        let wx = cursorX;
+        let ww = 0;
+        for (let ci = 0; ci < chars.length; ci++) {
+          const ch = chars[ci];
+          const cw = charWidths[ci] + (ci < chars.length - 1 ? letterSp : 0);
+          if (/\s/.test(ch)) {
+            if (word) {
+              units.push({ text: word, cx: wx + ww / 2, cy: ly, x: wx, y: ly });
+              word = "";
+              ww = 0;
+            }
+            wx = cursorX + cw;
+          } else {
+            if (!word) wx = cursorX;
+            word += ch;
+            ww += cw;
+          }
+          cursorX += cw;
+        }
+        if (word) units.push({ text: word, cx: wx + ww / 2, cy: ly, x: wx, y: ly });
+        return;
+      }
+      for (let ci = 0; ci < chars.length; ci++) {
+        const ch = chars[ci];
+        const cw = charWidths[ci];
+        units.push({ text: ch, cx: cursorX + cw / 2, cy: ly, x: cursorX, y: ly });
+        cursorX += cw + letterSp;
+      }
+    });
+
+    if (transformEff && units.length > 0) {
+      const tStart = evaluateAnyProp(transformEff.props.start, normT, 0);
+      const tEnd = evaluateAnyProp(transformEff.props.end, normT, 1);
+      const tPhase = evaluateAnyProp(transformEff.props.phase, normT, 0);
+      const tAnchor = Math.round(evaluateAnyProp(transformEff.props.anchor, normT, 0));
+      const tOffset = transformEff.props.offset ? evaluateVecProp(transformEff.props.offset as never, normT) : [0, 0];
+      const tAngle = (evaluateAnyProp(transformEff.props.angle, normT, 0) * Math.PI) / 180;
+      const tScale = evaluateAnyProp(transformEff.props.scale, normT, 0);
+      const tStretch = evaluateAnyProp(transformEff.props.stretch, normT, 0);
+      const tAlpha = evaluateAnyProp(transformEff.props.alpha, normT, 0);
+      const useFill = evaluateAnyProp(transformEff.props.useFillColor, normT, 0) > 0.5;
+      const fc = transformEff.props.fillColor ? evaluateVecProp(transformEff.props.fillColor as never, normT) : [0, 1, 0, 1];
+      const easeIn = evaluateAnyProp(transformEff.props.easeIn, normT, 0);
+      const easeOut = evaluateAnyProp(transformEff.props.easeOut, normT, 0);
+      const overlap = Math.max(0, evaluateAnyProp(transformEff.props.overlap, normT, 0));
+      const shape = Math.round(evaluateAnyProp(transformEff.props.shape, normT, 0));
+      const randOrder = evaluateAnyProp(transformEff.props.randomOrder, normT, 0) > 0.5;
+      const seed = evaluateAnyProp(transformEff.props.seed, normT, 0);
+
+      const n = units.length;
+      const indices = Array.from({ length: n }, (_, i) => i);
+      if (randOrder && n > 1) {
+        indices.sort((a, b) => {
+          const ha = Math.sin((a + 1) * 12.9898 + seed * 78.233) * 43758.5453;
+          const hb = Math.sin((b + 1) * 12.9898 + seed * 78.233) * 43758.5453;
+          return (ha - Math.floor(ha)) - (hb - Math.floor(hb));
+        });
+      }
+
+      const lo = Math.min(tStart, tEnd) + tPhase;
+      const hi = Math.max(tStart, tEnd) + tPhase;
+      const span = Math.max(1e-4, hi - lo);
+      const halfSpan = span * 0.5;
+      const feather = Math.max(1e-4, (1 + overlap) / Math.max(1, n));
+
+      units.forEach((u, idx) => {
+        const orderPos = n > 1 ? indices.indexOf(idx) / (n - 1) : 0.5;
+        let weight = 0;
+        if (shape === 0) {
+          if (orderPos >= lo && orderPos <= hi) weight = 1;
+          else if (orderPos >= lo - feather && orderPos < lo) weight = (orderPos - (lo - feather)) / feather;
+          else if (orderPos > hi && orderPos <= hi + feather) weight = 1 - (orderPos - hi) / feather;
+        } else {
+          const mid = (lo + hi) * 0.5;
+          const dist = Math.abs(orderPos - mid) / Math.max(1e-4, halfSpan + feather * 0.5);
+          if (dist <= 1) {
+            weight = shape === 2 ? 1 - dist : 0.5 + 0.5 * Math.cos(dist * Math.PI);
+          }
+        }
+        weight = Math.max(0, Math.min(1, weight));
+        if (easeIn !== 0 || easeOut !== 0) {
+          const pIn = Math.max(0.2, 1 + easeIn);
+          const pOut = Math.max(0.2, 1 + easeOut);
+          weight = Math.pow(weight, (pIn + pOut) * 0.5);
+        }
+
+        const ax = tAnchor === 1 ? u.cx : w / 2;
+        const ay = tAnchor === 1 ? u.cy : h / 2;
+        const scX = 1 + tScale * weight;
+        const scY = 1 + (tScale + tStretch) * weight;
+        const alphaMul = Math.max(0, Math.min(1, 1 + tAlpha * weight));
+        const cr = useFill ? br + ((fc[0] ?? 0) - br) * weight : br;
+        const cg = useFill ? bg + ((fc[1] ?? 1) - bg) * weight : bg;
+        const cb = useFill ? bb + ((fc[2] ?? 0) - bb) * weight : bb;
+
+        ctx.save();
+        ctx.globalAlpha = ba * alphaMul;
+        ctx.fillStyle = `rgb(${Math.round(cr * 255)},${Math.round(cg * 255)},${Math.round(cb * 255)})`;
+        ctx.translate(ax + (tOffset[0] ?? 0) * weight, ay - (tOffset[1] ?? 0) * weight);
+        ctx.rotate(tAngle * weight);
+        ctx.scale(scX, scY);
+        ctx.fillText(u.text, u.x - ax, u.y - ay);
+        ctx.restore();
+      });
+    } else {
+      ctx.fillStyle = `rgba(${Math.round(br * 255)},${Math.round(bg * 255)},${Math.round(bb * 255)},${ba})`;
+      for (const u of units) {
+        ctx.fillText(u.text, u.x, u.y);
+      }
+    }
+
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, dyn.tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, dyn.canvas);
+    return { tex: dyn.tex, width: dyn.width, height: dyn.height };
   }
 
   private createFbo(width: number, height: number): FboTarget {
@@ -2493,6 +2755,10 @@ export class AmWebGLRenderer {
     this.placeholderTextures.clear();
     for (const [, entry] of this.textTextures) gl.deleteTexture(entry.tex);
     this.textTextures.clear();
+    for (const [, entry] of this.dynamicTextTextures) gl.deleteTexture(entry.tex);
+    this.dynamicTextTextures.clear();
+    for (const [, entry] of this.shapeStrokeTextures) gl.deleteTexture(entry.tex);
+    this.shapeStrokeTextures.clear();
     gl.deleteBuffer(this.quadBuf);
     gl.deleteVertexArray(this.quadVao);
     gl.deleteProgram(this.layerProg);
