@@ -39,5 +39,5 @@ export async function generateMetadata({
 }
 
 export default function HistoryPage() {
-  return <DemoBottomNavView enableWebRender={false} initialTab="history" initialQuery="" />;
+  return <DemoBottomNavView enableWebRender={false} initialTab="history" initialQuery="" initialVideoId="" />;
 }

@@ -146,7 +146,7 @@ const ROUTE_BY_TAB: Record<NavId, string> = {
 
 function tabFromPath(pathname: string): NavId {
   if (pathname === "/search") return "search";
-  if (pathname === "/explore" || pathname === "/jelajah") return "jelajah";
+  if (pathname === "/explore" || pathname.startsWith("/explore/") || pathname === "/jelajah") return "jelajah";
   if (pathname === "/history") return "history";
   return "url";
 }
@@ -155,10 +155,12 @@ export function DemoBottomNavView({
   enableWebRender,
   initialTab,
   initialQuery,
+  initialVideoId,
 }: {
   enableWebRender: boolean;
   initialTab: NavId;
   initialQuery: string;
+  initialVideoId: string;
 }) {
   const ui = useUi();
   const router = useRouter();
@@ -227,7 +229,11 @@ export function DemoBottomNavView({
     <DemoRenderProvider value={enableWebRender ? { openWebRenderer } : null}>
     <div className="demo-nav-page">
       {active === "jelajah" ? (
-        <JelajahView onExit={() => switchTab("search")} />
+        <JelajahView
+          initialVideoId={initialVideoId}
+          syncUrl={!enableWebRender}
+          onExit={() => switchTab("search")}
+        />
       ) : active === "history" ? (
         <PustakaView />
       ) : (

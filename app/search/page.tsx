@@ -61,5 +61,5 @@ export default async function SearchPage({
   searchParams: Promise<SearchParams>;
 }) {
   const { q } = await searchParams;
-  return <DemoBottomNavView enableWebRender={false} initialTab="search" initialQuery={cleanQuery(q)} />;
+  return <DemoBottomNavView enableWebRender={false} initialTab="search" initialQuery={cleanQuery(q)} initialVideoId="" />;
 }

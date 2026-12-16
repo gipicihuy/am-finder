@@ -18,6 +18,7 @@ import { extractTikTokId, isTikTokUrlExpired } from "@/lib/video-util";
 import { downloadMedia, type MediaKind } from "@/lib/media-download";
 
 export type FeedItem = {
+  videoId?: string;
   url: string;
   handle?: string;
   snippet?: string;
@@ -430,6 +431,12 @@ const MenuSheet = memo(function MenuSheet({
     [],
   );
 
+  const itemVideoId = item.videoId || extractTikTokId(item.url);
+  const shareUrl =
+    typeof window !== "undefined" && itemVideoId
+      ? `${window.location.origin}/explore/${itemVideoId}`
+      : link;
+
   async function copyText(text: string): Promise<boolean> {
     try {
       await navigator.clipboard.writeText(text);
@@ -453,7 +460,7 @@ const MenuSheet = memo(function MenuSheet({
   }
 
   async function onCopy() {
-    if (await copyText(link)) {
+    if (await copyText(shareUrl)) {
       setCopied(true);
       if (timerRef.current) window.clearTimeout(timerRef.current);
       timerRef.current = window.setTimeout(() => setCopied(false), 1800);
@@ -463,7 +470,7 @@ const MenuSheet = memo(function MenuSheet({
   async function onShare() {
     if (typeof navigator.share === "function") {
       try {
-        await navigator.share({ url: link });
+        await navigator.share({ url: shareUrl });
         return;
       } catch (err) {
         if ((err as { name?: string } | null)?.name === "AbortError") return;
@@ -634,6 +641,8 @@ export function PresetFeed({
   onClose,
   onNeedMore,
   loadingMore,
+  onActiveItemChange,
+  onVideoFail,
 }: {
   items: FeedItem[];
   startIndex: number;
@@ -644,6 +653,10 @@ export function PresetFeed({
   onNeedMore?: () => void;
   /** true saat halaman berikutnya sedang diambil. */
   loadingMore?: boolean;
+  /** Dipanggil hanya saat item aktif berubah (untuk sinkronisasi URL replaceState di Jelajah). */
+  onActiveItemChange?: (item: FeedItem, index: number) => void;
+  /** Dipanggil saat pemutaran video gagal (mis. CDN kedaluwarsa). */
+  onVideoFail?: (item: FeedItem) => void;
 }) {
   const ui = useUi();
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -801,6 +814,13 @@ export function PresetFeed({
     const video = elsRef.current[activeRef.current];
     tickMirror(video, !userPaused && !soundOffRef.current && !autoMutedRef.current, soundOffRef.current || autoMutedRef.current);
   }, [active, activeSrc, userPaused, adoptFailed]);
+
+  useEffect(() => {
+    if (!closedRef.current && items[active]) {
+      onActiveItemChange?.(items[active], active);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
 
   // ----- tab tersembunyi: jeda; balik lagi: lanjut (kecuali user menjeda) -----
   useEffect(() => {
@@ -1192,8 +1212,9 @@ export function PresetFeed({
             known?.state === "done"
               ? (known.result.presetLinks ?? []).some((p) => p.type === "xml")
               : item.presetType === "xml";
+          const failKey = item.playUrl || item.url;
           const playable =
-            Boolean(item.playUrl) && !isTikTokUrlExpired(item.playUrl) && !failed[item.url];
+            Boolean(item.playUrl) && !isTikTokUrlExpired(item.playUrl) && !failed[failKey];
           const poster = item.thumb || item.thumbFallback;
           const adopted = idx === startIndex && adopt && !adoptFailed;
           const busy = known?.state === "running";
@@ -1239,7 +1260,10 @@ export function PresetFeed({
                       }
                       register={registerEl}
                       onMeta={onMeta}
-                      onFail={() => setFailed((f) => ({ ...f, [item.url]: true }))}
+                      onFail={() => {
+                        setFailed((f) => ({ ...f, [failKey]: true }));
+                        onVideoFail?.(item);
+                      }}
                     />
                   ) : null}
                 </div>
