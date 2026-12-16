@@ -1,0 +1,32 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<effect id="com.alightcreative.effect.growparts" name="@am:string/effect_growparts_name" desc="@am:string/effect_growparts_desc" category="transform" thumb="thumb/movealongpath.webp" experimental="true">
+
+    <params>
+        <spinner id="progress" min="0" max="1" step="0.001" default="0" label="@am:string/effect_param_progress" />
+        <slider id="depth" default="1" min="0" max="32" label="@am:string/effect_param_depth" step="1" type="integer" ticks="1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20" />
+    </params>
+
+    <script external="com.alightcreative.script.growparts" />
+    <script lang="js"><![CDATA[
+        function animate(env, el, p) {
+            var prog = p.progress || 0.0;
+            var depth = Math.round(p.depth || 0);
+            if (el.children && el.children.length > 0) {
+                for (var i = 0; i < el.children.length; i++) {
+                    var child = el.children[i];
+                    if (child.transform && child.transform.scale) {
+                        var cy = child.transform.location ? child.transform.location.y : 0;
+                        var d0 = prog * 1000.0;
+                        var d1 = (prog + 0.1) * 1000.0;
+                        var tClamped = Math.max(0.0, Math.min(1.0, (cy - d0) / (d1 - d0 || 1.0)));
+                        var s = tClamped * tClamped * (3.0 - 2.0 * tClamped);
+                        child.transform.scale.x *= s;
+                        child.transform.scale.y *= s;
+                    }
+                }
+            }
+            return el;
+        }
+    ]]></script>
+
+</effect>
