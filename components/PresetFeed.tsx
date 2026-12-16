@@ -634,6 +634,39 @@ const MenuSheet = memo(function MenuSheet({
   );
 });
 
+function ExpandableCaption({ text }: { text: string }) {
+  const textRef = useRef<HTMLSpanElement>(null);
+  const [overflowing, setOverflowing] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  useLayoutEffect(() => {
+    const caption = textRef.current;
+    if (!caption) return;
+    const measure = () => {
+      const lineHeight = parseFloat(getComputedStyle(caption).lineHeight);
+      const overflows = caption.scrollHeight > 2 * lineHeight + 1;
+      setOverflowing(overflows);
+      if (!overflows) setExpanded(false);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(caption);
+    return () => observer.disconnect();
+  }, [text]);
+
+  return (
+    <button
+      type="button"
+      className={`feed-caption-toggle${expanded ? " is-expanded" : ""}`}
+      disabled={!overflowing}
+      aria-expanded={overflowing ? expanded : undefined}
+      onClick={() => setExpanded((open) => !open)}
+    >
+      <span ref={textRef} className="feed-caption">{text}</span>
+    </button>
+  );
+}
+
 export function PresetFeed({
   items,
   startIndex,
@@ -1287,7 +1320,11 @@ export function PresetFeed({
                     <DotsGlyph />
                   </button>
                 </div>
-                <p className="feed-caption">{item.snippet || ui.search.noCaption}</p>
+                {idx === active && item.snippet ? (
+                  <ExpandableCaption key={item.snippet} text={item.snippet} />
+                ) : (
+                  <p className="feed-caption">{item.snippet || ui.search.noCaption}</p>
+                )}
                 <button
                   type="button"
                   className="feed-cta"
