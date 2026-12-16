@@ -1,8 +1,9 @@
 import { extractTikTokId } from "./video-util";
 
-// This rendition changes from stereo to an invalid channel layout at 22.080 s.
+// These renditions switch away from stereo in their last four AAC frames.
 const LOOP_OVERRIDES: Record<string, { duration: number; end: number }> = {
   "7716316176254586113": { duration: 22.167, end: 22.02 },
+  "7718754631853149461": { duration: 20.757, end: 20.61 },
 };
 
 export function attachPresetLoop(video: HTMLVideoElement, url: string): (() => void) | undefined {
