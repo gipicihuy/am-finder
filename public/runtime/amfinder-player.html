@@ -2672,11 +2672,9 @@ html.fx-lock{overflow:hidden}
                     al = defD.link;
                 }
             } catch (_) {}
-            if (!al || isOldDefault) {
+            if (false && (!al || isOldDefault)) {
                 al = 'https://alightcreative.com/am/share/u/nuOXeJbLWTMGjRjBdWzKKnFUrWs2/p/3WfhYs96aW-3f90012056e82c43';
             }
-            sp.set('alight', al);
-            history.replaceState(null, '', location.pathname + '?' + sp.toString() + location.hash);
         }
 
         var targetInitialUrl = '';
