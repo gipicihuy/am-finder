@@ -767,9 +767,11 @@ export function PresetFeed({
       }
     });
     const activeEl = elsRef.current[activeRef.current];
-    scrollerRef.current?.querySelectorAll("video").forEach((v) => {
-      if (v !== activeEl && !v.paused) v.pause();
-    });
+    if (typeof document !== "undefined") {
+      document.querySelectorAll("video").forEach((v) => {
+        if (v !== activeEl && !v.paused) v.pause();
+      });
+    }
   }
 
   function guardPlay(target: EventTarget) {
@@ -827,6 +829,9 @@ export function PresetFeed({
       window.removeEventListener("am-bg-audio-change", tick);
       window.clearInterval(tickTimer);
       stopMirror(activeVideo(), soundOffRef.current);
+      Object.values(elsRef.current).forEach((v) => {
+        if (v && v !== adoptedRef.current?.el && !v.paused) v.pause();
+      });
     };
   }, []);
 
