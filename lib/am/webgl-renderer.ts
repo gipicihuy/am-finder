@@ -269,12 +269,13 @@ vec4 toPremul(vec4 c) {
 }
 // Coordinates inside the layer's bounding box (AM's acLayerNorm).
 vec2 layerNorm() {
-  vec2 worldPx = vUv * uResolution;
+  vec2 worldPx = vec2(vUv.x, 1.0 - vUv.y) * uResolution;
   return (uLayerInv * vec3(worldPx, 1.0)).xy * 0.5 + 0.5;
 }
 // Layer-normalized coordinates back to screen-normalized (AM's acLayerToScreen).
 vec2 layerToScreen(vec2 ln) {
-  return (uLayerMat * vec3(ln * 2.0 - 1.0, 1.0)).xy / uResolution;
+  vec2 uv = (uLayerMat * vec3(ln * 2.0 - 1.0, 1.0)).xy / uResolution;
+  return vec2(uv.x, 1.0 - uv.y);
 }
 
 void main() {

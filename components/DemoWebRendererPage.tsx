@@ -206,23 +206,27 @@ export function DemoWebRendererPage() {
     audioMixerRef.current = audioMixer;
 
     (async () => {
-      // Start playback immediately so user sees motion right away
-      renderer.render(project, 0);
-      playStartTimeMsRef.current = 0;
-      playStartWallRef.current = performance.now();
-      setPlaying(true);
-
       await Promise.all(
         project.mediaSlots.map(async (slot) => {
           if (disposed || !slot.defaultDataUrl) return;
           try {
             const { source } = await loadMediaSourceFromUrl(slot.defaultDataUrl, slot.defaultMime);
-            if (!disposed) renderer.setSlotMedia(slot.slotId, source);
+            if (!disposed) {
+              renderer.setSlotMedia(slot.slotId, source);
+              renderer.render(project, timeMsRef.current);
+            }
           } catch {
             // Skip broken embedded asset
           }
         }),
       );
+      if (disposed) return;
+
+      // Render frame 0 with loaded default media, then start playback immediately
+      renderer.render(project, 0);
+      playStartTimeMsRef.current = 0;
+      playStartWallRef.current = performance.now();
+      setPlaying(true);
 
       const loadedAudio = await audioMixer.loadTracks(project.scene.audioTracks, project.assets, fallbackAudioUrl || null);
       if (!disposed) {
