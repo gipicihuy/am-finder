@@ -648,6 +648,7 @@ export function PresetFeed({
   const [userPaused, setUserPaused] = useState(false);
   const [soundOff, setSoundOff] = useState(false);
   const soundOffRef = useRef(false);
+  const autoMutedRef = useRef(false);
   const scrubbingRef = useRef(false);
   const [savedUrls, setSavedUrls] = useState<Record<string, boolean>>(() => {
     const out: Record<string, boolean> = {};
@@ -749,6 +750,7 @@ export function PresetFeed({
             pr.catch((err: unknown) => {
               if ((err as { name?: string } | null)?.name !== "NotAllowedError") return;
               if (elsRef.current[activeRef.current] !== el) return;
+              autoMutedRef.current = true;
               el.muted = true;
               el.play().catch(() => undefined);
             });
@@ -832,6 +834,26 @@ export function PresetFeed({
       Object.values(elsRef.current).forEach((v) => {
         if (v && v !== adoptedRef.current?.el && !v.paused) v.pause();
       });
+    };
+  }, []);
+
+  // Jika autoplay awal dibisukan browser (mis. buka /explore langsung dari WhatsApp),
+  // sentuhan/geseran/tombol pertama di mana saja langsung menyalakan suara tanpa tulisan tambahan.
+  useEffect(() => {
+    const unlockSound = () => {
+      if (!autoMutedRef.current || soundOffRef.current) return;
+      const el = elsRef.current[activeRef.current];
+      if (!el) return;
+      autoMutedRef.current = false;
+      el.muted = false;
+    };
+    window.addEventListener("pointerdown", unlockSound, { passive: true });
+    window.addEventListener("touchend", unlockSound, { passive: true });
+    window.addEventListener("keydown", unlockSound);
+    return () => {
+      window.removeEventListener("pointerdown", unlockSound);
+      window.removeEventListener("touchend", unlockSound);
+      window.removeEventListener("keydown", unlockSound);
     };
   }, []);
 
@@ -1014,6 +1036,7 @@ export function PresetFeed({
     const el = elsRef.current[activeRef.current];
     if (el?.muted && !soundOffRef.current) {
       // autoplay sempat dibisukan browser: ketukan pertama membunyikan
+      autoMutedRef.current = false;
       el.muted = false;
       if (!el.paused) return;
     }
