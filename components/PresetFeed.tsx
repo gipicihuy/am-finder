@@ -1,5 +1,6 @@
 "use client";
 
+import { attachPresetLoop } from "@/lib/preset-loop";
 import { movePlayingVideo } from "@/lib/move-playing-video";
 import { startBgDebug } from "@/lib/bgAudioDebug";
 import { isBgAudioOn, isNativeAppEnv, setBgAudio, mirrorOwnsSound, stopMirror, syncBgAudioToNative, syncVideoToMirror, tickMirror } from "@/lib/bgAudio";
@@ -118,6 +119,11 @@ function FeedVideo({
     ref.current = el;
     if (el) register(index, el, true);
   }, [index, register]);
+
+  useEffect(() => {
+    const video = ref.current;
+    if (video) return attachPresetLoop(video, item.url);
+  }, [item.url, item.playUrl]);
 
   if (!item.playUrl) return null;
   return (

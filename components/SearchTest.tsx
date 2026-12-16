@@ -1,5 +1,6 @@
 "use client";
 
+import { attachPresetLoop } from "@/lib/preset-loop";
 import { isBgAudioOn } from "@/lib/bgAudio";
 import { isVideoLink, presetPathOf } from "@/lib/tiktok-link";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
@@ -251,6 +252,11 @@ function CandThumb({
   useEffect(() => {
     setVideoSrc(playUrl);
   }, [playUrl]);
+
+  useEffect(() => {
+    const video = videoRef?.current;
+    if (isActive && isGrid && videoSrc && video) return attachPresetLoop(video, url);
+  }, [isActive, isGrid, url, videoRef, videoSrc]);
 
   const handleVideoError = () => {
     const tid = extractTikTokId(url);
