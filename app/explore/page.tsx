@@ -39,5 +39,5 @@ export async function generateMetadata({
 }
 
 export default function ExplorePage() {
-  return <DemoBottomNavView enableWebRender={false} initialTab="jelajah" initialQuery="" initialVideoId="" />;
+  return <DemoBottomNavView enableWebRender={false} initialTab="jelajah" initialQuery="" initialVideoId="" presetDetail={null} />;
 }

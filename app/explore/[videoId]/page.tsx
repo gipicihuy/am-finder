@@ -70,6 +70,7 @@ export default async function ExploreVideoPage({
       initialTab="jelajah"
       initialQuery=""
       initialVideoId={(videoId || "").trim()}
+      presetDetail={null}
     />
   );
 }

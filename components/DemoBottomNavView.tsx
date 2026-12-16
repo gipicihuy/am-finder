@@ -156,11 +156,13 @@ export function DemoBottomNavView({
   initialTab,
   initialQuery,
   initialVideoId,
+  presetDetail,
 }: {
   enableWebRender: boolean;
   initialTab: NavId;
   initialQuery: string;
   initialVideoId: string;
+  presetDetail: { initialUrl: string; autoScan: boolean; showSourceLink: boolean } | null;
 }) {
   const ui = useUi();
   const router = useRouter();
@@ -253,6 +255,9 @@ export function DemoBottomNavView({
             onSeeMoreExplore={() => switchTab("jelajah")}
             initialMode={active === "search" ? "search" : "url"}
             initialQuery={active === "search" ? initialQuery : ""}
+            initialUrl={active === "url" ? presetDetail?.initialUrl : undefined}
+            autoScan={active === "url" ? presetDetail?.autoScan : undefined}
+            showSourceLink={active === "url" ? presetDetail?.showSourceLink : undefined}
             idleExtra={
               active === "url" ? (
                 <Faq title={ui.states.faqTitle} items={ui.states.faq} />

@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { Finder } from "@/components/Finder";
-import { SectionOrnament } from "@/components/Ornament";
+import { DemoBottomNavView } from "@/components/DemoBottomNavView";
 import { getOgMeta, isPreviewBot } from "@/lib/og-meta";
 import { getLocale } from "@/lib/locale-server";
 import { extractVideoUrl, presetPathOf, shortCodeOf } from "@/lib/tiktok-link";
@@ -122,17 +121,16 @@ export default async function PresetPage({ params, searchParams }: PageProps & {
     (parsed.source === "tiktok" && shortCodeOf(requested) === parsed.id));
 
   return (
-    <>
-      <h1 className="page-title">
-        <span className="section-ornament" aria-hidden="true">
-          <SectionOrnament />
-        </span>
-        Find preset links
-      </h1>
-      {/* Sama persis dengan beranda, cuma kolom linknya sudah terisi dan
-          pengecekannya langsung jalan. Tombol tab di dalam Finder juga yang
-          bikin orang bisa langsung nyari preset lain tanpa harus balik dulu. */}
-      <Finder initialMode="url" initialUrl={matches ? requested : videoUrlOf(parsed)} autoScan={query.scan !== "manual"} showSourceLink />
-    </>
+    <DemoBottomNavView
+      enableWebRender={false}
+      initialTab="url"
+      initialQuery=""
+      initialVideoId=""
+      presetDetail={{
+        initialUrl: matches ? requested : videoUrlOf(parsed),
+        autoScan: query.scan !== "manual",
+        showSourceLink: true,
+      }}
+    />
   );
 }

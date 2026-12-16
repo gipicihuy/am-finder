@@ -10,5 +10,5 @@ export const metadata: Metadata = {
 };
 
 export default function DemoNavPage() {
-  return <DemoBottomNavView enableWebRender={true} initialTab="url" initialQuery="" initialVideoId="" />;
+  return <DemoBottomNavView enableWebRender={true} initialTab="url" initialQuery="" initialVideoId="" presetDetail={null} />;
 }
