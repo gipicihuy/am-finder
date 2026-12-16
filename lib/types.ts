@@ -89,6 +89,7 @@ export type ExplorePresetItem = {
   id: string;
   url: string;
   title: string;
+  caption?: string;
   author: string;
   avatar?: string;
   thumb: string;

@@ -45,7 +45,7 @@ export async function GET(request: Request) {
         videoId: e.videoId,
         url: e.url,
         handle: e.author,
-        snippet: e.title,
+        snippet: e.caption,
         thumb: e.thumb,
         avatar: e.avatar,
         playUrl,

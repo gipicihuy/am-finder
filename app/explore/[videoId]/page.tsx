@@ -28,8 +28,8 @@ export async function generateMetadata({
   const title = hasPublicMeta && creator
     ? `${creator} | AM Preset Finder`
     : `${meta.exploreTitle} | AM Preset Finder`;
-  const description = hasPublicMeta && entry?.title
-    ? entry.title
+  const description = hasPublicMeta && entry?.caption
+    ? entry.caption
     : meta.exploreDescription;
   const image = hasPublicMeta && entry?.thumb
     ? [{ url: entry.thumb, alt: creator || title }]

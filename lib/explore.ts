@@ -31,6 +31,7 @@ function toItem(entry: PresetEntry): ExplorePresetItem | null {
     id: entry.videoId,
     url,
     title: title.slice(0, 75),
+    caption: entry.caption,
     author,
     avatar: entry.avatar?.startsWith("http") ? entry.avatar : undefined,
     thumb,

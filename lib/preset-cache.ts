@@ -21,6 +21,7 @@ export type PresetEntry = {
   thumb?: string;
   avatar?: string;
   title: string;
+  caption?: string;
   playUrl?: string;
   playUrlNoWm?: string;
   presetCount: number;
@@ -132,6 +133,7 @@ function buildIndex(key: string, data: Record<string, RawEntry>): PresetIndex {
       )
         .trim()
         .replace(/\s+/g, " "),
+      caption: str(v.video?.description)?.trim() || str(v.video?.title)?.trim() || undefined,
       playUrl: str(v.video?.playUrl),
       playUrlNoWm: str(v.video?.playUrlNoWm),
       presetCount: Array.isArray(v.presetLinks) ? v.presetLinks.length : 0,

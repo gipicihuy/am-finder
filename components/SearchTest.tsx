@@ -2489,7 +2489,7 @@ export default function SearchTest({
                                 items: explorePresets.slice(0, exploreLimit).map((x) => ({
                                   url: x.url,
                                   handle: x.author,
-                                  snippet: x.title,
+                                  snippet: x.caption,
                                   thumb: x.thumb,
                                   avatar: x.avatar,
                                   playUrl: x.playUrl,
