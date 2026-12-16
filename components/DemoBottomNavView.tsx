@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DemoRenderProvider, type DemoRenderTarget } from "@/components/DemoRenderContext";
 import { Finder } from "@/components/Finder";
@@ -163,7 +163,6 @@ export function DemoBottomNavView({
   const ui = useUi();
   const router = useRouter();
   const [active, setActive] = useState<NavId>(initialTab);
-  const jelajahReturnRef = useRef<NavId>("url");
 
   const switchTab = useCallback(
     (next: NavId) => {
@@ -228,13 +227,7 @@ export function DemoBottomNavView({
     <DemoRenderProvider value={enableWebRender ? { openWebRenderer } : null}>
     <div className="demo-nav-page">
       {active === "jelajah" ? (
-        <JelajahView
-          onExit={() => {
-            const backTo = jelajahReturnRef.current;
-            jelajahReturnRef.current = "url";
-            switchTab(backTo);
-          }}
-        />
+        <JelajahView onExit={() => switchTab("search")} />
       ) : active === "history" ? (
         <PustakaView />
       ) : (
@@ -251,10 +244,7 @@ export function DemoBottomNavView({
             hideTabs
             shortPlaceholder
             feedMode
-            onSeeMoreExplore={() => {
-              jelajahReturnRef.current = "search";
-              switchTab("jelajah");
-            }}
+            onSeeMoreExplore={() => switchTab("jelajah")}
             initialMode={active === "search" ? "search" : "url"}
             initialQuery={active === "search" ? initialQuery : ""}
             idleExtra={
