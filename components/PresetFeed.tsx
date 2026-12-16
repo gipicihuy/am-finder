@@ -1,7 +1,7 @@
 "use client";
 
 import { startBgDebug } from "@/lib/bgAudioDebug";
-import { isBgAudioOn, setBgAudio, stopMirror, syncBgAudioToNative, syncVideoToMirror, tickMirror, unlockMirror } from "@/lib/bgAudio";
+import { isBgAudioOn, isNativeAppEnv, setBgAudio, stopMirror, syncBgAudioToNative, syncVideoToMirror, tickMirror } from "@/lib/bgAudio";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FindResult } from "@/lib/types";
 import { PresetList } from "@/components/ResultView";
@@ -515,9 +515,10 @@ const MenuSheet = memo(function MenuSheet({
   ];
 
   const [bgAudio, setBgAudioState] = useState<boolean>(() => isBgAudioOn());
+  const bgAudioSupported = isNativeAppEnv();
   function toggleBgAudio() {
+    if (!bgAudioSupported) return;
     const next = !bgAudio;
-    if (next) unlockMirror();
     setBgAudio(next);
     setBgAudioState(next);
   }
@@ -536,10 +537,12 @@ const MenuSheet = memo(function MenuSheet({
     {
       key: "bgaudio",
       title: ui.search.menuBgAudio,
-      sub: ui.search.menuBgAudioDesc,
+      sub: bgAudioSupported ? ui.search.menuBgAudioDesc : ui.search.menuBgAudioWebWarn,
       icon: null,
       lead: <HeadphoneIcon />,
-      toggle: bgAudio,
+      toggle: bgAudioSupported ? bgAudio : false,
+      disabled: !bgAudioSupported,
+      warn: !bgAudioSupported,
       run: toggleBgAudio,
     },
   ];
@@ -788,15 +791,6 @@ export function PresetFeed({
   }, []);
   const applyPlaybackRef = useRef(applyPlayback);
   applyPlaybackRef.current = applyPlayback;
-  const activeMetaRef = useRef<{ title?: string; artist?: string; artwork?: string }>({});
-  const curItem = items[active];
-  activeMetaRef.current = curItem
-    ? {
-        title: curItem.snippet || ui.home.title,
-        artist: curItem.handle || "AM Preset Finder",
-        artwork: curItem.thumb || curItem.thumbFallback,
-      }
-    : {};
   pausedRef.current = userPaused;
   useEffect(() => {
     applyPlayback();
@@ -814,7 +808,7 @@ export function PresetFeed({
       if (isBgAudioOn() && !document.hidden && v && v.paused && !pausedRef.current && v.readyState >= 2) {
         applyPlaybackRef.current();
       }
-      tickMirror(v, !pausedRef.current && !soundOffRef.current, soundOffRef.current, activeMetaRef.current);
+      tickMirror(v, !pausedRef.current && !soundOffRef.current, soundOffRef.current);
     };
     const onVis = () => {
       if (document.hidden) {

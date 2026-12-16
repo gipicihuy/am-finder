@@ -282,7 +282,7 @@ function CandThumb({
         ...(isFullscreenLoading ? { overflow: "visible", zIndex: 9998 } : {}),
       }}
     >
-      {typeof index === "number" ? (
+      {!isGrid && typeof index === "number" ? (
         <span className="cand-index" aria-hidden="true">
           {String(index + 1).padStart(2, "0")}
         </span>
