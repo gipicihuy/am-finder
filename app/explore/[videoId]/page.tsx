@@ -26,7 +26,7 @@ export async function generateMetadata({
 
   const creator = entry?.author?.trim();
   const title = hasPublicMeta && creator
-    ? `${creator} — ${meta.exploreTitle} | AM Preset Finder`
+    ? `${creator} | AM Preset Finder`
     : `${meta.exploreTitle} | AM Preset Finder`;
   const description = hasPublicMeta && entry?.title
     ? entry.title
