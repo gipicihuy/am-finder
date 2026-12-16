@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { Finder } from "@/components/Finder";
-import { SectionOrnament } from "@/components/Ornament";
+import { DemoBottomNavView } from "@/components/DemoBottomNavView";
 import { format } from "@/lib/i18n";
 import { getLocale } from "@/lib/locale-server";
 import { getUi } from "@/lib/ui";
@@ -40,17 +39,5 @@ export default async function SearchPage({
   searchParams: Promise<SearchParams>;
 }) {
   const { q } = await searchParams;
-  const ui = getUi(await getLocale());
-
-  return (
-    <>
-      <h1 className="page-title">
-        <span className="section-ornament" aria-hidden="true">
-          <SectionOrnament />
-        </span>
-        {ui.home.title}
-      </h1>
-      <Finder initialMode="search" initialQuery={cleanQuery(q)} />
-    </>
-  );
+  return <DemoBottomNavView enableWebRender={false} initialTab="search" initialQuery={cleanQuery(q)} />;
 }

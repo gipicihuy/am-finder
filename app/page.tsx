@@ -1,5 +1,5 @@
 import { DemoBottomNavView } from "@/components/DemoBottomNavView";
 
 export default function HomePage() {
-  return <DemoBottomNavView enableWebRender={false} />;
+  return <DemoBottomNavView enableWebRender={false} initialTab="url" initialQuery="" />;
 }

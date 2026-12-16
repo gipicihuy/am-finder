@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DemoRenderProvider, type DemoRenderTarget } from "@/components/DemoRenderContext";
 import { Finder } from "@/components/Finder";
@@ -137,11 +137,55 @@ const LABEL_KEYS: Record<NavId, "viaUrl" | "find" | "jelajah" | "history"> = {
   history: "history",
 };
 
-export function DemoBottomNavView({ enableWebRender }: { enableWebRender: boolean }) {
+const ROUTE_BY_TAB: Record<NavId, string> = {
+  url: "/",
+  search: "/search",
+  jelajah: "/jelajah",
+  history: "/history",
+};
+
+function tabFromPath(pathname: string): NavId {
+  if (pathname === "/search") return "search";
+  if (pathname === "/jelajah") return "jelajah";
+  if (pathname === "/history") return "history";
+  return "url";
+}
+
+export function DemoBottomNavView({
+  enableWebRender,
+  initialTab,
+  initialQuery,
+}: {
+  enableWebRender: boolean;
+  initialTab: NavId;
+  initialQuery: string;
+}) {
   const ui = useUi();
   const router = useRouter();
-  const [active, setActive] = useState<NavId>("url");
+  const [active, setActive] = useState<NavId>(initialTab);
   const jelajahReturnRef = useRef<NavId>("url");
+
+  const switchTab = useCallback(
+    (next: NavId) => {
+      setActive(next);
+      if (!enableWebRender && typeof window !== "undefined") {
+        const target = ROUTE_BY_TAB[next];
+        if (window.location.pathname !== target) {
+          window.history.pushState(null, "", target);
+        }
+      }
+    },
+    [enableWebRender],
+  );
+
+  useEffect(() => {
+    if (enableWebRender) return;
+    const onPop = () => {
+      setActive(tabFromPath(window.location.pathname));
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [enableWebRender]);
 
   const openWebRenderer = useCallback(
     (target: DemoRenderTarget) => {
@@ -186,8 +230,9 @@ export function DemoBottomNavView({ enableWebRender }: { enableWebRender: boolea
       {active === "jelajah" ? (
         <JelajahView
           onExit={() => {
-            setActive(jelajahReturnRef.current);
+            const backTo = jelajahReturnRef.current;
             jelajahReturnRef.current = "url";
+            switchTab(backTo);
           }}
         />
       ) : active === "history" ? (
@@ -208,9 +253,10 @@ export function DemoBottomNavView({ enableWebRender }: { enableWebRender: boolea
             feedMode
             onSeeMoreExplore={() => {
               jelajahReturnRef.current = "search";
-              setActive("jelajah");
+              switchTab("jelajah");
             }}
             initialMode={active === "search" ? "search" : "url"}
+            initialQuery={active === "search" ? initialQuery : ""}
             idleExtra={
               active === "url" ? (
                 <Faq title={ui.states.faqTitle} items={ui.states.faq} />
@@ -223,7 +269,7 @@ export function DemoBottomNavView({ enableWebRender }: { enableWebRender: boolea
       <LiquidTabBar
         tabs={tabs}
         active={NAV_IDS.indexOf(active)}
-        onChange={(index) => setActive(NAV_IDS[index])}
+        onChange={(index) => switchTab(NAV_IDS[index])}
       />
     </div>
     </DemoRenderProvider>

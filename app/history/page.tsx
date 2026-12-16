@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { HistoryView } from "@/components/HistoryView";
+import { DemoBottomNavView } from "@/components/DemoBottomNavView";
 import { getLocale } from "@/lib/locale-server";
 import { getUi } from "@/lib/ui";
 
@@ -12,5 +12,5 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function HistoryPage() {
-  return <HistoryView />;
+  return <DemoBottomNavView enableWebRender={false} initialTab="history" initialQuery="" />;
 }
