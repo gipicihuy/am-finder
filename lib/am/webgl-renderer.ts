@@ -923,6 +923,29 @@ void main() {
     return;
   }
 
+  // 34: glowscan (threshold, radius, power, blend) + uP1(fill, alpha, 0, 0) + uP2 fillColor
+  //     uTex = hblur, uBgTex = inputImg
+  if (uEffectId == 34) {
+    vec4 baseColor = toStraight(texture(uTex, vUv));
+    vec4 mainColor = toStraight(texture(uBgTex, vUv)) * uP1.x;
+    float luma = dot(baseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+    float threshold = uP0.x;
+    float radius = max(0.0, uP0.y);
+    float power = max(0.0, uP0.z);
+    float blend = clamp(uP0.w, 0.0, 1.0);
+    float adjThreshold = threshold * (1.0 + radius) - radius;
+    if (radius > 0.0001 && luma >= adjThreshold && luma <= adjThreshold + radius) {
+      float halfRadius = max(radius * 0.5, 0.0001);
+      float linearPos = abs((luma - adjThreshold - halfRadius) / halfRadius);
+      vec4 mixCol = max(vec4(0.0), mix(baseColor, uP2 * luma, blend * 0.99));
+      vec4 expVal = max(vec4(0.0001), vec4(power) * (linearPos * linearPos));
+      vec4 glow = pow(mixCol, expVal);
+      mainColor = mix(mainColor, baseColor + glow, clamp(uP1.y, 0.0, 1.0));
+    }
+    outColor = toPremul(clamp(mainColor, 0.0, 1.0));
+    return;
+  }
+
   outColor = texture(uTex, vUv);
 }`;
 
@@ -1054,6 +1077,7 @@ export class AmWebGLRenderer {
   private fboLayerA!: FboTarget;
   private fboLayerB!: FboTarget;
   private fboComposite!: FboTarget;
+  private fboEffectScratch!: FboTarget;
   private slotTextures = new Map<string, { tex: WebGLTexture; src: SlotMediaSource; lastVideoTime?: number }>();
   private placeholderTextures = new Map<string, WebGLTexture>();
   private textTextures = new Map<string, { tex: WebGLTexture; width: number; height: number }>();
@@ -1143,6 +1167,7 @@ export class AmWebGLRenderer {
     this.fboLayerA = this.createFbo(this.width, this.height);
     this.fboLayerB = this.createFbo(this.width, this.height);
     this.fboComposite = this.createFbo(this.width, this.height);
+    this.fboEffectScratch = this.createFbo(this.width, this.height);
   }
 
   /**
@@ -1178,10 +1203,12 @@ export class AmWebGLRenderer {
     this.deleteFbo(this.fboLayerA);
     this.deleteFbo(this.fboLayerB);
     this.deleteFbo(this.fboComposite);
+    this.deleteFbo(this.fboEffectScratch);
     this.fboScene = this.createFbo(width, height);
     this.fboLayerA = this.createFbo(width, height);
     this.fboLayerB = this.createFbo(width, height);
     this.fboComposite = this.createFbo(width, height);
+    this.fboEffectScratch = this.createFbo(width, height);
   }
 
   private uploadSlotTexture(src: SlotMediaSource): WebGLTexture {
@@ -1741,7 +1768,8 @@ export class AmWebGLRenderer {
       id === "com.alightcreative.blend.fourcolorgradient" ||
       id === "com.alightcreative.replacecolor" ||
       id === "com.alightcreative.gradientoverlay" ||
-      id === "com.alightcreative.gradientoverlay2"
+      id === "com.alightcreative.gradientoverlay2" ||
+      id === "com.alightcreative.effects.glowscan"
     );
   }
 
@@ -2198,6 +2226,35 @@ export class AmWebGLRenderer {
         );
         return true;
       }
+      case "com.alightcreative.effects.glowscan": {
+        const threshold = evaluateAnyProp(eff.props.threshold, normT, 0.5);
+        const radius = evaluateAnyProp(eff.props.radius, normT, 0.1);
+        const power = evaluateAnyProp(eff.props.power, normT, 2.0);
+        const strength = evaluateAnyProp(eff.props.strength, normT, 0.05);
+        const blend = evaluateAnyProp(eff.props.blend, normT, 0);
+        const fill = evaluateAnyProp(eff.props.fill, normT, 1);
+        const alpha = evaluateAnyProp(eff.props.alpha, normT, 1);
+        const fc = eff.props.fillColor
+          ? evaluateVecProp(eff.props.fillColor as never, normT)
+          : [0, 0.5333, 1, 1];
+        const fillColor = [fc[0] ?? 0, fc[1] ?? 0.5333, fc[2] ?? 1, 1];
+        let blurSrc: FboTarget = src;
+        if (strength > 0.001) {
+          this.runEffectPass(6, [1, 0, strength * 14, 0], src, dst);
+          this.runEffectPass(6, [0, 1, strength * 14, 0], dst, this.fboEffectScratch);
+          blurSrc = this.fboEffectScratch;
+        }
+        this.runEffectPass(
+          34,
+          [threshold, radius, power, blend],
+          blurSrc,
+          dst,
+          [fill, alpha, 0, 0],
+          fillColor,
+          src.tex,
+        );
+        return true;
+      }
       default:
         return false;
     }
@@ -2427,6 +2484,7 @@ export class AmWebGLRenderer {
     this.deleteFbo(this.fboLayerA);
     this.deleteFbo(this.fboLayerB);
     this.deleteFbo(this.fboComposite);
+    this.deleteFbo(this.fboEffectScratch);
     for (const [, fbo] of this.embedFbos) this.deleteFbo(fbo);
     this.embedFbos.clear();
     for (const [, entry] of this.slotTextures) gl.deleteTexture(entry.tex);
