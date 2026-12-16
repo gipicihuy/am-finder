@@ -1,16 +1,5 @@
-import type { Metadata } from "next";
-import { DemoBottomNavView } from "@/components/DemoBottomNavView";
-import { getLocale } from "@/lib/locale-server";
-import { getUi } from "@/lib/ui";
+import { redirect } from "next/navigation";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const ui = getUi(await getLocale());
-  return {
-    title: `${ui.menu.items.jelajah} | AM Preset Finder`,
-    robots: { index: false, follow: false },
-  };
-}
-
-export default function JelajahPage() {
-  return <DemoBottomNavView enableWebRender={false} initialTab="jelajah" initialQuery="" />;
+export default function JelajahRedirectPage() {
+  redirect("/explore");
 }

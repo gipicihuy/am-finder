@@ -140,13 +140,13 @@ const LABEL_KEYS: Record<NavId, "viaUrl" | "find" | "jelajah" | "history"> = {
 const ROUTE_BY_TAB: Record<NavId, string> = {
   url: "/",
   search: "/search",
-  jelajah: "/jelajah",
+  jelajah: "/explore",
   history: "/history",
 };
 
 function tabFromPath(pathname: string): NavId {
   if (pathname === "/search") return "search";
-  if (pathname === "/jelajah") return "jelajah";
+  if (pathname === "/explore" || pathname === "/jelajah") return "jelajah";
   if (pathname === "/history") return "history";
   return "url";
 }
