@@ -337,10 +337,11 @@ export function Finder({
   // Tab mengikuti alamat. Panel hasil sengaja tidak ditutup di sini — lihat
   // catatan di closeDetail.
   useEffect(() => {
+    if (hideTabs) return;
     if (pathname === "/search") setMode("search");
     else if (pathname === "/") setMode("url");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname]);
+  }, [pathname, hideTabs]);
 
   useEffect(() => {
     const onPop = closeDetail;
