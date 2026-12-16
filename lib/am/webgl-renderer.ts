@@ -279,26 +279,31 @@ vec2 layerToScreen(vec2 ln) {
 
 void main() {
   // 1: tile (scale, phase, angleRad, mirrorFlag + 2*vertoffs)
+  //     Screen-space pass (locallyApplied=false): wraps layerNorm() and maps via layerToScreen()
   if (uEffectId == 1) {
+    vec2 uv = layerNorm();
+    bool vertoffs = uP0.w >= 1.5;
+    bool mirror = (uP0.w > 0.5 && uP0.w < 1.5) || uP0.w > 2.5;
+    if (vertoffs) {
+      uv.y += step(1.0, mod(uv.x, 2.0)) * uP0.y;
+    } else {
+      uv.x += step(1.0, mod(uv.y, 2.0)) * uP0.y;
+    }
+    if (mirror) {
+      uv = abs(mod(uv - vec2(1.0), vec2(2.0)) - vec2(1.0));
+    } else {
+      uv = mod(uv, vec2(1.0));
+    }
     float sc = max(0.05, uP0.x);
-    vec2 uv = (vUv - 0.5) * sc + 0.5;
+    uv = (uv - 0.5) / sc + 0.5;
     float ang = uP0.z;
     if (abs(ang) > 0.0001) {
       vec2 d = uv - 0.5;
       float c = cos(ang), s = sin(ang);
-      uv = vec2(d.x * c - d.y * s, d.x * s + d.y * c) + 0.5;
+      uv = vec2(d.x * c + d.y * s, -d.x * s + d.y * c) + 0.5;
     }
-    uv.x += uP0.y;
-    bool mirror = uP0.w > 0.5 && uP0.w < 1.5 || uP0.w > 2.5;
-    if (mirror) {
-      vec2 fl = floor(uv);
-      uv = fract(uv);
-      if (mod(fl.x, 2.0) >= 1.0) uv.x = 1.0 - uv.x;
-      if (mod(fl.y, 2.0) >= 1.0) uv.y = 1.0 - uv.y;
-    } else {
-      uv = fract(uv);
-    }
-    outColor = texture(uTex, clamp(uv, 0.0, 1.0));
+    vec2 screenUv = layerToScreen(clamp(uv, 0.0, 1.0));
+    outColor = texture(uTex, clamp(screenUv, 0.0, 1.0));
     return;
   }
 
@@ -1368,6 +1373,7 @@ export class AmWebGLRenderer {
       for (const eff of layer.effects) {
         if (eff.hidden) continue;
         if (eff.id === "com.alightcreative.effects.oscillate3") {
+          const dir = Math.round(evaluateAnyProp(eff.props.direction, normT, 0));
           const freqAccum = integrateNumberProp(eff.props.freq as never, tMs, layer.startTime, layer.endTime, 2);
           const mag = evaluateAnyProp(eff.props.mag, normT, 25);
           const angle = (evaluateAnyProp(eff.props.angle, normT, 45) * Math.PI) / 180;
@@ -1377,8 +1383,22 @@ export class AmWebGLRenderer {
           const dy = Math.cos((90 * Math.PI) / 180 - angle);
           const arg = freqAccum * 2 + phase * 2;
           const wave = waveType >= 0.5 ? triangle(arg / 2 + phase) : Math.sin(arg * Math.PI);
-          tx += dx * mag * wave;
-          ty += dy * mag * wave;
+          if (dir === 1) {
+            const zScale = 1 / Math.max(0.15, 1 - (mag * wave) / 1000);
+            sx *= zScale;
+            sy *= zScale;
+          } else if (dir === 2) {
+            tx += dx * mag * wave;
+            ty += dy * mag * wave;
+            const arg2 = freqAccum * 2 + (phase + 0.25) * 2;
+            const wave2 = waveType >= 0.5 ? triangle(arg2 / 2 + phase + 0.125) : Math.sin(arg2 * Math.PI);
+            const zScale = 1 / Math.max(0.15, 1 - (mag * wave2) / 1000);
+            sx *= zScale;
+            sy *= zScale;
+          } else {
+            tx += dx * mag * wave;
+            ty += dy * mag * wave;
+          }
         } else if (eff.id === "com.alightcreative.effects.oscillate") {
           const freqAccum = integrateNumberProp(eff.props.freq as never, tMs, layer.startTime, layer.endTime, 1);
           const mag = evaluateAnyProp(eff.props.mag, normT, 0);
@@ -1537,9 +1557,12 @@ export class AmWebGLRenderer {
       // Compute instantaneous screen-space velocity for velocity-driven motion blur
       const prevT = Math.max(layer.startTime, timeMs - 16);
       const prevM = evalLayerMatrix(layer, prevT);
+      const curSc = Math.hypot(mat[0], mat[1]);
+      const prevSc = Math.hypot(prevM.mat[0], prevM.mat[1]);
       const motionVec = [
         (mat[6] - prevM.mat[6]) * scaleX,
         (mat[7] - prevM.mat[7]) * scaleY,
+        curSc - prevSc,
       ];
 
       if (hasShaderEffects) {
@@ -1714,8 +1737,8 @@ export class AmWebGLRenderer {
       }
     }
 
-    // Check layer-local tile effect
-    const tileEff = layer.effects.find((e) => !e.hidden && e.id === "com.alightcreative.effects.tile");
+    // Check layer-local tile effect (only in layerProg when locallyApplied=true)
+    const tileEff = layer.effects.find((e) => !e.hidden && e.locallyApplied && e.id === "com.alightcreative.effects.tile");
     let tileOn = 0;
     let tileParams = [1, 0, 0, 0];
     if (tileEff && tex) {
@@ -1757,6 +1780,7 @@ export class AmWebGLRenderer {
 
   private isShaderEffect(id: string): boolean {
     return (
+      id === "com.alightcreative.effects.tile" ||
       id === "com.alightcreative.effects.wavewarp2" ||
       id === "com.alightcreative.effects.circularripple2" ||
       id === "com.alightcreative.effects.mirror" ||
@@ -1815,12 +1839,14 @@ export class AmWebGLRenderer {
 
     switch (eff.id) {
       case "com.alightcreative.effects.tile": {
+        if (eff.locallyApplied) return false;
         effectCode = 1;
         const sc = evaluateAnyProp(eff.props.scale, normT, 1);
         const phase = evaluateAnyProp(eff.props.phase, normT, 0);
         const ang = (evaluateAnyProp(eff.props.angle, normT, 0) * Math.PI) / 180;
-        const mirror = evaluateAnyProp(eff.props.mirror, normT, 0);
-        p0 = [sc, phase, ang, mirror];
+        const mirror = evaluateAnyProp(eff.props.mirror, normT, 0) > 0.5 ? 1 : 0;
+        const vertoffs = evaluateAnyProp(eff.props.vertoffs, normT, 0) > 0.5 ? 2 : 0;
+        p0 = [sc, phase, ang, mirror + vertoffs];
         break;
       }
       case "com.alightcreative.effects.wavewarp2": {
@@ -1903,17 +1929,26 @@ export class AmWebGLRenderer {
       case "com.alightcreative.effects.motionblur2": {
         const tune = evaluateAnyProp(eff.props.tune, normT, 1);
         const usePos = evaluateAnyProp(eff.props.usePos, normT, 1) > 0.5;
+        const useScale = evaluateAnyProp(eff.props.useScale, normT, 1) > 0.5;
         const speed = usePos ? Math.hypot(motionVec[0] ?? 0, motionVec[1] ?? 0) : 0;
         const radius = Math.min(200, speed * tune);
-        if (radius <= 0.4) return false;
-        effectCode = 32;
-        p0 = [
-          (motionVec[0] ?? 0) / Math.max(1e-5, speed),
-          (motionVec[1] ?? 0) / Math.max(1e-5, speed),
-          radius,
-          0,
-        ];
-        break;
+        const scaleVel = useScale ? Math.abs(motionVec[2] ?? 0) * 1.4 * tune : 0;
+        if (radius > 0.4) {
+          effectCode = 32;
+          p0 = [
+            (motionVec[0] ?? 0) / Math.max(1e-5, speed),
+            (motionVec[1] ?? 0) / Math.max(1e-5, speed),
+            radius,
+            0,
+          ];
+          break;
+        }
+        if (scaleVel > 0.015) {
+          effectCode = 8;
+          p0 = [0, 0, Math.min(0.45, scaleVel), 0];
+          break;
+        }
+        return false;
       }
       case "com.alightcreative.effects.sharpen": {
         effectCode = 7;
