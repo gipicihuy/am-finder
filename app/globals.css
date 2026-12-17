@@ -8147,28 +8147,20 @@ body[data-feed-open] .lgt-dock {
 
 .feed-byline {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px;
+  gap: 2px 8px;
   min-width: 0;
 }
 
 .feed-upload-age {
-  flex: none;
-  white-space: nowrap;
   font-size: 11px;
   color: rgba(255, 255, 255, 0.72);
 }
 
-.feed-upload-age::before {
-  content: "·";
-  margin-inline-end: 6px;
-}
-
 .feed-handle {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: 15px;
   font-weight: 800;
   color: #fff;
