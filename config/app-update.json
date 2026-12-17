@@ -1,11 +1,11 @@
 {
-  "latest_version": "2.0",
+  "latest_version": "2.5",
   "minimum_version": "2.0",
-  "update_url": "https://sfl.gl/sriMZT",
+  "update_url": "https://github.com/gipicihuy/am-finder/releases/download/v2.5/amfinder-v2.5.apk",
   "release_notes": {
-    "id": "Pembaruan penting untuk meningkatkan kestabilan, performa pencarian preset, dan perbaikan unduhan.",
-    "en": "Important update to improve stability, preset search performance, and download fixes.",
-    "zh": "重要更新：提升稳定性与预设搜索性能，并修复下载问题。",
-    "my": "တည်ငြိမ်မှု၊ ပရီဆက်ရှာဖွေမှု စွမ်းဆောင်ရည်နှင့် ဒေါင်းလုဒ်ပြဿနာများ ပြုပြင်ရန် အရေးကြီးသော အပ်ဒိတ်ဖြစ်ပါသည်။"
+    "id": "Perbaikan beberapa bug dan peningkatan stabilitas aplikasi.",
+    "en": "Bug fixes and app stability improvements.",
+    "zh": "修复若干问题并提升应用稳定性。",
+    "my": "အချို့သော ချို့ယွင်းချက်များကို ပြုပြင်ပြီး အက်ပ် တည်ငြိမ်မှုကို တိုးတက်စေပါသည်။"
   }
 }

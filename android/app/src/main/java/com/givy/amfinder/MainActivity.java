@@ -70,9 +70,11 @@ public class MainActivity extends Activity {
 
     private static final String TAG = "AMFinder";
     private static final String HOME = "https://amfinder.web.id/";
-    /** Halaman pertama yang dimuat APK. Sementara ke /demo-nav untuk pengujian; ganti ke HOME untuk kembali normal. */
-    private static final String START_URL = HOME + "demo-nav";
+    /** Halaman pertama yang dimuat APK saat diluncurkan tanpa deep link Jelajah. */
+    private static final String START_URL = HOME;
     private static final String HOST = "amfinder.web.id";
+    private static final java.util.regex.Pattern EXPLORE_ID_PATTERN =
+            java.util.regex.Pattern.compile("^\\d{15,20}$");
     private static final int ACCENT = 0xFF05FAA8;
     private static final int BG = 0xFF0F0F10;
     private static final long MAX_SPLASH_MS = 10000;
@@ -168,6 +170,14 @@ public class MainActivity extends Activity {
         public boolean openContent(String url, String platform, String contentId) {
             if (activity != null) {
                 return activity.openContentFromWeb(url, platform, contentId);
+            }
+            return false;
+        }
+
+        @JavascriptInterface
+        public boolean shareExploreLink(String url) {
+            if (activity != null) {
+                return activity.shareExploreLinkFromWeb(url);
             }
             return false;
         }
@@ -599,7 +609,8 @@ public class MainActivity extends Activity {
         });
 
         if (savedInstanceState == null) {
-            web.loadUrl(START_URL);
+            String deepLink = extractExploreDeepLink(getIntent());
+            web.loadUrl(deepLink != null ? deepLink : START_URL);
         } else {
             web.restoreState(savedInstanceState);
         }
@@ -1355,6 +1366,75 @@ public class MainActivity extends Activity {
         // Tautan eksternal: buka keluar dan SELALU return true agar tidak pernah dimuat di WebView internal!
         openExternal(uri);
         return true;
+    }
+
+    /** Hanya HTTPS ke host AM Finder resmi (tanpa userinfo / port aneh) yang dianggap tepercaya. */
+    private static boolean isTrustedHttpsAmFinderUri(Uri uri) {
+        if (uri == null) return false;
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if (scheme == null || host == null) return false;
+        if (!"https".equalsIgnoreCase(scheme)) return false;
+        if (!HOST.equalsIgnoreCase(host)) return false;
+        if (uri.getUserInfo() != null) return false;
+        int port = uri.getPort();
+        return port == -1 || port == 443;
+    }
+
+    private static String validExploreId(Uri uri) {
+        if (!isTrustedHttpsAmFinderUri(uri)) return null;
+        String path = uri.getPath();
+        if (path == null || !path.startsWith("/explore/")) return null;
+        String id = path.substring("/explore/".length());
+        return EXPLORE_ID_PATTERN.matcher(id).matches() ? id : null;
+    }
+
+    /** URL App Link yang sah untuk Jelajah: https://amfinder.web.id/explore/<videoId valid>. */
+    private static String extractExploreDeepLink(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return null;
+        String id = validExploreId(intent.getData());
+        if (id == null) return null;
+        return "https://" + HOST + "/explore/" + id;
+    }
+
+    /** Tombol Bagikan di APK: hanya dari halaman AM Finder tepercaya dan link Jelajah valid. */
+    public boolean shareExploreLinkFromWeb(String url) {
+        boolean trustedPage;
+        try {
+            trustedPage = isTrustedHttpsAmFinderUri(currentUrl == null ? null : Uri.parse(currentUrl));
+        } catch (Exception e) {
+            trustedPage = false;
+        }
+        if (!trustedPage) {
+            Log.w(TAG, "shareExploreLink rejected: untrusted page");
+            return false;
+        }
+        String id;
+        try {
+            id = validExploreId(Uri.parse(url == null ? "" : url.trim()));
+        } catch (Exception e) {
+            id = null;
+        }
+        if (id == null) {
+            Log.w(TAG, "shareExploreLink rejected: invalid explore url");
+            return false;
+        }
+        final String canonical = "https://" + HOST + "/explore/" + id;
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, canonical);
+        Intent chooser = Intent.createChooser(send, "Bagikan tautan AM Finder");
+        return launchOnUi(chooser, "Tidak ada aplikasi untuk membagikan tautan");
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String deepLink = extractExploreDeepLink(intent);
+        if (deepLink == null || web == null) return;
+        hideOffline();
+        web.loadUrl(deepLink);
     }
 
     private boolean openExternal(Uri uri) {

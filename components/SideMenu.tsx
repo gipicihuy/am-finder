@@ -154,6 +154,7 @@ export function SideMenu() {
   const [mounted, setMounted] = useState(false);
   const [showApk, setShowApk] = useState(false);
   const [latestApkVer, setLatestApkVer] = useState<string>("");
+  const [latestApkUrl, setLatestApkUrl] = useState<string>(APK_URL);
   const [openSections, setOpenSections] = useState<Set<string>>(
     () => new Set(["presets", "app", "support"]),
   );
@@ -173,6 +174,9 @@ export function SideMenu() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.latest_version) setLatestApkVer(String(data.latest_version));
+        if (typeof data?.update_url === "string" && data.update_url.trim()) {
+          setLatestApkUrl(data.update_url.trim());
+        }
       })
       .catch(() => undefined);
     return () => controller.abort();
@@ -276,7 +280,7 @@ export function SideMenu() {
           {
             value: "apk",
             label: ui.menu.items.apk,
-            href: APK_URL,
+            href: latestApkUrl,
             icon: <DownloadIcon />,
             external: true,
             badge: latestApkVer ? `v${latestApkVer}` : undefined,
@@ -303,7 +307,7 @@ export function SideMenu() {
       })),
     });
     return list;
-  }, [ui, showApk, whatsapp.href, donate.href, legal, latestApkVer]);
+  }, [ui, showApk, whatsapp.href, donate.href, legal, latestApkVer, latestApkUrl]);
 
   const activeValue = urlActive
     ? "url"

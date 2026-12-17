@@ -33,20 +33,29 @@ jobs:
           test -n "$NAME" || { echo "versionName tidak ditemukan"; exit 1; }
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
 
-      - name: Lindungi rilis yang sudah ada
-        if: github.event_name == 'workflow_dispatch'
+      - name: Cek rilis yang sudah ada
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
           OVERWRITE: ${{ inputs.overwrite && 'true' || 'false' }}
         run: |
           TAG="v${{ steps.ver.outputs.name }}"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            if [ "$OVERWRITE" != "true" ]; then
-              echo "Rilis $TAG sudah ada dan tidak akan ditimpa."
-              echo "Naikkan versionName/versionCode, atau jalankan manual dengan overwrite=true."
-              exit 1
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              if [ "$OVERWRITE" != "true" ]; then
+                echo "Rilis $TAG sudah ada dan tidak akan ditimpa."
+                echo "Naikkan versionName/versionCode, atau jalankan manual dengan overwrite=true."
+                exit 1
+              fi
+              echo "overwrite=true: rilis $TAG akan ditimpa."
+              echo "publish=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "Rilis $TAG sudah ada; push ini hanya build, tidak menimpa rilis."
+              echo "publish=false" >> "$GITHUB_OUTPUT"
             fi
-            echo "overwrite=true: rilis $TAG akan ditimpa."
+          else
+            echo "Rilis $TAG belum ada; akan dipublikasikan."
+            echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Set up JDK 21
@@ -95,7 +104,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub Release
-        if: github.event_name == 'workflow_dispatch'
+        if: steps.release.outputs.publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.name }}

@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.givy.amfinder",
+      "sha256_cert_fingerprints": [
+        "CF:58:37:E2:20:4F:C2:F2:EB:3E:AA:76:2C:2C:F4:E6:E9:25:DF:34:25:96:7A:7E:AB:CA:DF:EA:63:5C:D8:F6"
+      ]
+    }
+  }
+]

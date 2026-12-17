@@ -30,11 +30,12 @@ const GITHUB_RAW_URL =
   "https://raw.githubusercontent.com/gipicihuy/am-finder/main/config/app-update.json";
 
 export const DEFAULT_UPDATE_CONFIG: AppUpdateConfig = {
-  latest_version: "1.8",
-  minimum_version: "1.8",
-  update_url: "https://sfl.gl/sriMZT",
+  latest_version: "2.5",
+  minimum_version: "2.0",
+  update_url:
+    "https://github.com/gipicihuy/am-finder/releases/download/v2.5/amfinder-v2.5.apk",
   release_notes:
-    "Pembaruan penting untuk meningkatkan kestabilan, performa pencarian preset, dan perbaikan unduhan.",
+    "Perbaikan beberapa bug dan peningkatan stabilitas aplikasi.",
 };
 
 let cachedConfig: AppUpdateConfig | null = null;

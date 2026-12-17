@@ -431,11 +431,10 @@ const MenuSheet = memo(function MenuSheet({
     [],
   );
 
-  const itemVideoId = item.videoId || extractTikTokId(item.url);
-  const shareUrl =
-    typeof window !== "undefined" && itemVideoId
-      ? `${window.location.origin}/explore/${itemVideoId}`
-      : link;
+  const itemVideoId = (item.videoId || extractTikTokId(item.url) || "").trim();
+  const shareUrl = /^\d{15,20}$/.test(itemVideoId)
+    ? `https://amfinder.web.id/explore/${itemVideoId}`
+    : link;
 
   async function copyText(text: string): Promise<boolean> {
     try {
@@ -468,6 +467,22 @@ const MenuSheet = memo(function MenuSheet({
   }
 
   async function onShare() {
+    const nativeBridge = (
+      window as unknown as {
+        AMFinderNative?: { shareExploreLink?: (url: string) => boolean };
+      }
+    ).AMFinderNative;
+    if (
+      /^\d{15,20}$/.test(itemVideoId) &&
+      nativeBridge &&
+      typeof nativeBridge.shareExploreLink === "function"
+    ) {
+      try {
+        if (nativeBridge.shareExploreLink(shareUrl)) return;
+      } catch {
+        // Bridge gagal: lanjut ke fallback share browser / salin link.
+      }
+    }
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({ url: shareUrl });
@@ -476,7 +491,7 @@ const MenuSheet = memo(function MenuSheet({
         if ((err as { name?: string } | null)?.name === "AbortError") return;
       }
     }
-    void onCopy();
+    await onCopy();
   }
 
   function onOpen() {
