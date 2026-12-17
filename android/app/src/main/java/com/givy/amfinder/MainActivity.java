@@ -181,6 +181,11 @@ public class MainActivity extends Activity {
             }
             return false;
         }
+
+        @JavascriptInterface
+        public boolean isSplashVisible() {
+            return activity == null || activity.isSplashVisible();
+        }
     }
 
     public static class DownloadRecord {
@@ -227,6 +232,8 @@ public class MainActivity extends Activity {
 
     private long splashStart;
     private boolean splashHidden;
+    /** true hanya setelah fade splash selesai dan View benar-benar GONE. */
+    private volatile boolean splashGone;
     private boolean videoReady;
     private long videoDurationMs;
     private int lastVideoPos;
@@ -1213,6 +1220,10 @@ public class MainActivity extends Activity {
         }
     }
 
+    public boolean isSplashVisible() {
+        return !splashGone;
+    }
+
     private void hideSplash() {
         if (splashHidden) return;
         splashHidden = true;
@@ -1220,6 +1231,11 @@ public class MainActivity extends Activity {
         splash.animate().alpha(0f).setDuration(280).withEndAction(() -> {
             splash.setVisibility(View.GONE);
             if (video != null) video.stopPlayback();
+            splashGone = true;
+            if (web != null) {
+                web.evaluateJavascript(
+                        "window.dispatchEvent(new Event('amf-native-splash-gone'));", null);
+            }
         }).start();
     }
 

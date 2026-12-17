@@ -1,11 +1,11 @@
 {
-  "latest_version": "2.5",
+  "latest_version": "2.6",
   "minimum_version": "2.0",
-  "update_url": "https://github.com/gipicihuy/am-finder/releases/download/v2.5/amfinder-v2.5.apk",
+  "update_url": "https://github.com/gipicihuy/am-finder/releases/download/v2.6/amfinder-v2.6.apk",
   "release_notes": {
-    "id": "Perbaikan beberapa bug dan peningkatan stabilitas aplikasi.",
-    "en": "Bug fixes and app stability improvements.",
-    "zh": "修复若干问题并提升应用稳定性。",
-    "my": "အချို့သော ချို့ယွင်းချက်များကို ပြုပြင်ပြီး အက်ပ် တည်ငြိမ်မှုကို တိုးတက်စေပါသည်။"
+    "id": "Perbaikan audio saat membuka tautan Jelajah dari WhatsApp serta peningkatan stabilitas aplikasi.",
+    "en": "Fixes audio when opening Explore links from WhatsApp, plus app stability improvements.",
+    "zh": "修复从 WhatsApp 打开 Jelajah 链接时的音频问题，并提升应用稳定性。",
+    "my": "WhatsApp မှ Jelajah လင့်ခ်ဖွင့်ချိန် အသံပြဿနာကို ပြုပြင်ပြီး အက်ပ် တည်ငြိမ်မှုကို တိုးတက်စေပါသည်။"
   }
 }

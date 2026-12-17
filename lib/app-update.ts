@@ -30,12 +30,12 @@ const GITHUB_RAW_URL =
   "https://raw.githubusercontent.com/gipicihuy/am-finder/main/config/app-update.json";
 
 export const DEFAULT_UPDATE_CONFIG: AppUpdateConfig = {
-  latest_version: "2.5",
+  latest_version: "2.6",
   minimum_version: "2.0",
   update_url:
-    "https://github.com/gipicihuy/am-finder/releases/download/v2.5/amfinder-v2.5.apk",
+    "https://github.com/gipicihuy/am-finder/releases/download/v2.6/amfinder-v2.6.apk",
   release_notes:
-    "Perbaikan beberapa bug dan peningkatan stabilitas aplikasi.",
+    "Perbaikan audio saat membuka tautan Jelajah dari WhatsApp serta peningkatan stabilitas aplikasi.",
 };
 
 let cachedConfig: AppUpdateConfig | null = null;

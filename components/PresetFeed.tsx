@@ -4,6 +4,7 @@ import { attachPresetLoop } from "@/lib/preset-loop";
 import { movePlayingVideo } from "@/lib/move-playing-video";
 import { startBgDebug } from "@/lib/bgAudioDebug";
 import { isBgAudioOn, isNativeAppEnv, setBgAudio, mirrorOwnsSound, stopMirror, syncBgAudioToNative, syncVideoToMirror, tickMirror } from "@/lib/bgAudio";
+import { isNativeSplashBlocking, onNativeSplashGone } from "@/lib/native-splash";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FindResult } from "@/lib/types";
 import { PresetList } from "@/components/ResultView";
@@ -96,6 +97,7 @@ function FeedVideo({
   preload,
   register,
   onMeta,
+  onReady,
   onFail,
 }: {
   item: FeedItem;
@@ -103,6 +105,7 @@ function FeedVideo({
   preload: "auto" | "metadata" | "none";
   register: (index: number, el: HTMLVideoElement, attached: boolean) => void;
   onMeta: (url: string, w: number, h: number) => void;
+  onReady?: () => void;
   onFail: () => void;
 }) {
   const ref = useRef<HTMLVideoElement | null>(null);
@@ -138,7 +141,12 @@ function FeedVideo({
       controls={false}
       loop
       preload={preload}
-      onLoadedMetadata={(e) => onMeta(item.url, e.currentTarget.videoWidth, e.currentTarget.videoHeight)}
+      onLoadedMetadata={(e) => {
+        onMeta(item.url, e.currentTarget.videoWidth, e.currentTarget.videoHeight);
+        onReady?.();
+      }}
+      onLoadedData={onReady}
+      onCanPlay={onReady}
       onError={onFail}
     />
   );
@@ -731,6 +739,11 @@ export function PresetFeed({
   const [soundOff, setSoundOff] = useState(false);
   const soundOffRef = useRef(false);
   const autoMutedRef = useRef(false);
+  // Deep link dari APK: tahan video Jelajah sampai splash native benar-benar hilang,
+  // lalu tunggu frame pertama siap supaya gambar dan suara mulai bersamaan.
+  const [initialSplashBlocked] = useState(() => isNativeSplashBlocking());
+  const splashBlockedRef = useRef(initialSplashBlocked);
+  const firstFrameGateRef = useRef(initialSplashBlocked);
   const scrubbingRef = useRef(false);
   const [savedUrls, setSavedUrls] = useState<Record<string, boolean>>(() => {
     const out: Record<string, boolean> = {};
@@ -838,6 +851,22 @@ export function PresetFeed({
     }
     if (!activeEl) return;
     if (soundOffRef.current) activeEl.muted = true;
+    if (splashBlockedRef.current) {
+      if (!activeEl.paused) activeEl.pause();
+      return;
+    }
+    if (firstFrameGateRef.current) {
+      // Tunggu sampai frame pertama video tujuan benar-benar terdekode.
+      if (activeEl.readyState < 2 || activeEl.videoWidth <= 0) {
+        if (!activeEl.paused) activeEl.pause();
+        return;
+      }
+      if (pausedRef.current || scrubbingRef.current || document.hidden) {
+        if (!activeEl.paused) activeEl.pause();
+        return;
+      }
+      firstFrameGateRef.current = false;
+    }
     if (pausedRef.current || scrubbingRef.current || document.hidden) {
       if (!activeEl.paused) activeEl.pause();
       return;
@@ -857,7 +886,13 @@ export function PresetFeed({
 
   function guardPlay(target: EventTarget) {
     if (!(target instanceof HTMLVideoElement)) return;
-    if (target !== elsRef.current[activeRef.current] || pausedRef.current || scrubbingRef.current) target.pause();
+    if (
+      target !== elsRef.current[activeRef.current] ||
+      pausedRef.current ||
+      scrubbingRef.current ||
+      splashBlockedRef.current ||
+      firstFrameGateRef.current
+    ) target.pause();
   }
   const registerEl = useCallback((index: number, el: HTMLVideoElement, attached: boolean) => {
     if (!attached) {
@@ -871,6 +906,16 @@ export function PresetFeed({
   const applyPlaybackRef = useRef(applyPlayback);
   applyPlaybackRef.current = applyPlayback;
   pausedRef.current = userPaused;
+  useEffect(() => {
+    const syncSplashGate = () => {
+      const blocked = isNativeSplashBlocking();
+      splashBlockedRef.current = blocked;
+      if (!blocked) applyPlaybackRef.current();
+    };
+    const off = onNativeSplashGone(syncSplashGate);
+    syncSplashGate();
+    return off;
+  }, []);
   useEffect(() => {
     applyPlayback();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1324,6 +1369,7 @@ export function PresetFeed({
                       }
                       register={registerEl}
                       onMeta={onMeta}
+                      onReady={applyPlayback}
                       onFail={() => {
                         setFailed((f) => ({ ...f, [failKey]: true }));
                         onVideoFail?.(item);
