@@ -8145,6 +8145,25 @@ body[data-feed-open] .lgt-dock {
   color: #fff;
 }
 
+.feed-byline {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.feed-upload-age {
+  flex: none;
+  white-space: nowrap;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.feed-upload-age::before {
+  content: "·";
+  margin-inline-end: 6px;
+}
+
 .feed-handle {
   min-width: 0;
   overflow: hidden;
@@ -8157,6 +8176,7 @@ body[data-feed-open] .lgt-dock {
 
 .feed-chips {
   display: flex;
+  flex: none;
   gap: 6px;
 }
 
@@ -8167,6 +8187,16 @@ body[data-feed-open] .lgt-dock {
   font-size: 12px;
   font-weight: 700;
   color: #fff;
+}
+
+@media (max-width: 360px) {
+  .feed-meta {
+    gap: 6px;
+  }
+
+  .feed-chip {
+    padding-inline: 6px;
+  }
 }
 
 .feed-caption {

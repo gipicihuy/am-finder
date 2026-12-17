@@ -4,17 +4,17 @@ import { attachPresetLoop } from "@/lib/preset-loop";
 import { movePlayingVideo } from "@/lib/move-playing-video";
 import { startBgDebug } from "@/lib/bgAudioDebug";
 import { isBgAudioOn, isNativeAppEnv, setBgAudio, mirrorOwnsSound, stopMirror, syncBgAudioToNative, syncVideoToMirror, tickMirror } from "@/lib/bgAudio";
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FindResult } from "@/lib/types";
 import { PresetList } from "@/components/ResultView";
-import { useUi } from "@/components/LocaleProvider";
+import { useLocale, useUi } from "@/components/LocaleProvider";
 import BrandScan from "@/components/BrandScan";
 import { format } from "@/lib/i18n";
 import { FeedSeekbar } from "@/components/FeedSeekbar";
 import { getSecurityToken, withSecurityToken } from "@/lib/anti-scrape-client";
 import { readHistoryEntries, rememberHistoryLink, rememberHistoryResult, setHistorySaved } from "@/lib/history";
 import { presetPathOf } from "@/lib/tiktok-link";
-import { extractTikTokId, isTikTokUrlExpired } from "@/lib/video-util";
+import { extractTikTokId, isTikTokUrlExpired, tiktokUploadTime } from "@/lib/video-util";
 import { downloadMedia, type MediaKind } from "@/lib/media-download";
 
 export type FeedItem = {
@@ -667,6 +667,13 @@ function ExpandableCaption({ text }: { text: string }) {
   );
 }
 
+function formatUploadAge(timestamp: number, now: number, formatter: Intl.RelativeTimeFormat) {
+  const minutes = Math.floor((now - timestamp) / 60_000);
+  if (minutes >= 1440) return formatter.format(-Math.floor(minutes / 1440), "day");
+  if (minutes >= 60) return formatter.format(-Math.floor(minutes / 60), "hour");
+  return formatter.format(-minutes, "minute");
+}
+
 export function PresetFeed({
   items,
   startIndex,
@@ -692,6 +699,10 @@ export function PresetFeed({
   onVideoFail?: (item: FeedItem) => void;
 }) {
   const ui = useUi();
+  const { locale } = useLocale();
+  const relativeTime = useMemo(() => new Intl.RelativeTimeFormat(locale), [locale]);
+  const absoluteDate = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "long" }), [locale]);
+  const now = Date.now();
   const scrollerRef = useRef<HTMLDivElement>(null);
   const markerRef = useRef<HTMLSpanElement>(null);
   const activeRef = useRef(startIndex);
@@ -1238,6 +1249,7 @@ export function PresetFeed({
         {items.map((item, idx) => {
           const near = Math.abs(idx - active) <= 1;
           const handle = item.handle || ui.search.videoFallback;
+          const uploadedAt = tiktokUploadTime(item.videoId || extractTikTokId(item.url), now);
           const known = lookups[item.url];
           const count =
             known?.state === "done" ? (known.result.presetLinks?.length ?? 0) : (item.presetCount ?? 0);
@@ -1311,7 +1323,14 @@ export function PresetFeed({
               <div className="feed-bottom">
                 <div className="feed-meta">
                   <Avatar src={item.avatar} handle={handle} />
-                  <span className="feed-handle">{handle}</span>
+                  <div className="feed-byline">
+                    <span className="feed-handle">{handle}</span>
+                    {uploadedAt !== null ? (
+                      <time className="feed-upload-age" dateTime={new Date(uploadedAt).toISOString()} title={absoluteDate.format(uploadedAt)}>
+                        {formatUploadAge(uploadedAt, now, relativeTime)}
+                      </time>
+                    ) : null}
+                  </div>
                   <span className="feed-chips">
                     {count > 0 ? <span className="feed-chip">{count}</span> : null}
                     {hasXml ? <span className="feed-chip">XML</span> : null}

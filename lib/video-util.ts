@@ -23,3 +23,10 @@ export function extractTikTokId(url?: string): string | null {
   const m = url.match(/\/video\/(\d{15,20})/i) || url.match(/^(\d{15,20})$/);
   return m ? m[1] : null;
 }
+
+/** Approximate upload time encoded in the high bits of a numeric TikTok video ID. */
+export function tiktokUploadTime(id: string | null | undefined, now = Date.now()): number | null {
+  if (!id || !/^\d{15,20}$/.test(id)) return null;
+  const timestamp = Number(BigInt(id) >> BigInt(32)) * 1000;
+  return timestamp >= Date.UTC(2016, 0, 1) && timestamp <= now ? timestamp : null;
+}
