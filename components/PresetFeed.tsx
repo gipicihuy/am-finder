@@ -669,7 +669,11 @@ function ExpandableCaption({ text }: { text: string }) {
 
 function formatUploadAge(timestamp: number, now: number, formatter: Intl.RelativeTimeFormat) {
   const minutes = Math.floor((now - timestamp) / 60_000);
-  if (minutes >= 1440) return formatter.format(-Math.floor(minutes / 1440), "day");
+  const days = Math.floor(minutes / 1440);
+  if (days >= 365) return formatter.format(-Math.floor(days / 365), "year");
+  if (days >= 30) return formatter.format(-Math.min(11, Math.floor(days / 30)), "month");
+  if (days >= 7) return formatter.format(-Math.floor(days / 7), "week");
+  if (days >= 1) return formatter.format(-days, "day");
   if (minutes >= 60) return formatter.format(-Math.floor(minutes / 60), "hour");
   return formatter.format(-minutes, "minute");
 }
