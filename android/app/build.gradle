@@ -12,6 +12,7 @@ android {
         targetSdk 35
         // Tetap tampil sebagai 2.5, tetapi versionCode 27 > build publik 2.6 (26)
         // supaya APK ini bisa dipasang di atas 2.5 lama maupun 2.6 tanpa uninstall.
+        // Build 27: tanpa garis loading WebView, seleksi teks mati, splash/audio tetap.
         versionCode 27
         versionName "2.5"
     }
