@@ -34,11 +34,11 @@ const GITHUB_RAW_URL =
 export const DEFAULT_UPDATE_CONFIG: AppUpdateConfig = {
   latest_version: "2.5",
   latest_version_code: 27,
-  minimum_version: "2.0",
-  update_url:
-    "https://github.com/gipicihuy/am-finder/releases/download/v2.5/amfinder-v2.5.apk",
-  release_notes:
-    "Perbaikan audio dan splash saat membuka tautan Jelajah dari WhatsApp, menghilangkan garis loading saat pindah halaman, dan menonaktifkan seleksi teks di aplikasi.",
+  // APK 2.0 yang masih dipakai pengguna wajib update: build 2.5 (27) sudah
+  // dipublikasikan dan bisa dipasang di atas 2.5/2.6 tanpa uninstall.
+  minimum_version: "2.5",
+  update_url: "https://sfl.gl/AF9XGwgv",
+  release_notes: "Perbaikan beberapa bug",
 };
 
 let cachedConfig: AppUpdateConfig | null = null;
