@@ -8151,11 +8151,21 @@ body[data-feed-open] .lgt-dock {
   align-items: baseline;
   gap: 2px 8px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .feed-upload-age {
+  position: relative;
   font-size: 11px;
   color: rgba(255, 255, 255, 0.72);
+}
+
+/* A wrapped age starts at the byline edge, clipping the separator. */
+.feed-upload-age::before {
+  content: "·";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: calc(100% + 3px);
 }
 
 .feed-handle {
