@@ -94,8 +94,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html:
-              "try{if(localStorage.getItem('amfinder:theme')==='light')document.documentElement.dataset.theme='light'}catch(e){}",
+            __html: `try{if(localStorage.getItem('amfinder:theme')==='light')document.documentElement.dataset.theme='light'}catch(e){}try{if(window.AMFinderNative&&typeof window.AMFinderNative.isNativeApp==='function'&&window.AMFinderNative.isNativeApp()){document.documentElement.classList.add('amf-native');document.addEventListener('contextmenu',function(e){var t=e.target;if(t&&t.closest&&t.closest("input,textarea,select,[contenteditable='true'],[contenteditable=''],[contenteditable='plaintext-only']"))return;e.preventDefault();},true)}}catch(e){}`,
           }}
         />
         {/* Ditulis manual: Next menghapus trailing slash pada canonical/og:url root. */}

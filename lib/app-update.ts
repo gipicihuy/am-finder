@@ -8,6 +8,8 @@ export type ReleaseNotes = string | Partial<Record<Locale, string>>;
 
 export type AppUpdateConfig = {
   latest_version: string;
+  /** versionCode build terbaru; dipakai updater kalau APK terpasang mendukung getVersionCode(). */
+  latest_version_code?: number;
   minimum_version: string;
   update_url: string;
   release_notes: ReleaseNotes;
@@ -30,12 +32,13 @@ const GITHUB_RAW_URL =
   "https://raw.githubusercontent.com/gipicihuy/am-finder/main/config/app-update.json";
 
 export const DEFAULT_UPDATE_CONFIG: AppUpdateConfig = {
-  latest_version: "2.6",
+  latest_version: "2.5",
+  latest_version_code: 27,
   minimum_version: "2.0",
   update_url:
-    "https://github.com/gipicihuy/am-finder/releases/download/v2.6/amfinder-v2.6.apk",
+    "https://github.com/gipicihuy/am-finder/releases/download/v2.5/amfinder-v2.5.apk",
   release_notes:
-    "Perbaikan audio saat membuka tautan Jelajah dari WhatsApp serta peningkatan stabilitas aplikasi.",
+    "Perbaikan audio dan splash saat membuka tautan Jelajah dari WhatsApp, menghilangkan garis loading saat pindah halaman, dan menonaktifkan seleksi teks di aplikasi.",
 };
 
 let cachedConfig: AppUpdateConfig | null = null;
@@ -46,8 +49,11 @@ function parseConfig(raw: string): AppUpdateConfig | null {
   try {
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed.minimum_version === "string") {
+      const latestCode = Number(parsed.latest_version_code);
       return {
         latest_version: String(parsed.latest_version || DEFAULT_UPDATE_CONFIG.latest_version).trim(),
+        latest_version_code:
+          Number.isFinite(latestCode) && latestCode > 0 ? Math.floor(latestCode) : undefined,
         minimum_version: String(parsed.minimum_version || DEFAULT_UPDATE_CONFIG.minimum_version).trim(),
         update_url: String(parsed.update_url || DEFAULT_UPDATE_CONFIG.update_url).trim(),
         release_notes: parseReleaseNotes(parsed.release_notes),

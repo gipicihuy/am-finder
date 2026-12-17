@@ -9757,3 +9757,30 @@ body[data-feed-open] {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* ---- APK: teks tampilan tidak bisa diseleksi, input tetap bisa ketik/paste ----
+ * Kelas amf-native hanya dipasang saat bridge AMFinderNative.isNativeApp() ada,
+ * jadi browser biasa tetap bisa memilih teks seperti sebelumnya.
+ */
+html.amf-native body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html.amf-native input,
+html.amf-native textarea,
+html.amf-native select,
+html.amf-native [contenteditable="true"],
+html.amf-native [contenteditable=""],
+html.amf-native [contenteditable="plaintext-only"] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* URL preset adalah teks tampilan; tetap salin lewat tombol Salin di sebelahnya. */
+html.amf-native .preset-field-url {
+  -webkit-user-select: none;
+  user-select: none;
+}

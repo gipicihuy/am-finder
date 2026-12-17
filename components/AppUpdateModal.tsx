@@ -12,6 +12,7 @@ import {
 
 type UpdateData = {
   latest_version: string;
+  latest_version_code?: number;
   minimum_version: string;
   update_url: string;
   release_notes: string | Partial<Record<Locale, string>>;
@@ -66,6 +67,7 @@ export function AppUpdateModal() {
           current = {
             isApk: true,
             version: LEGACY_FLOOR_VERSION,
+            versionCode: null,
             exact: false,
             source: "header",
           };
@@ -74,14 +76,26 @@ export function AppUpdateModal() {
         setUserApkVersion(currentVer);
         setUserApkExact(current.exact);
 
+        const latestVersionCode =
+          typeof data.latest_version_code === "number" && data.latest_version_code > 0
+            ? data.latest_version_code
+            : null;
+
         setUpdateInfo({
           latest_version: data.latest_version,
+          latest_version_code: latestVersionCode ?? undefined,
           minimum_version: data.minimum_version,
           update_url: data.update_url,
           release_notes: data.release_notes,
         });
 
-        const decision = decideUpdate(currentVer, data.minimum_version, data.latest_version);
+        const decision = decideUpdate(
+          currentVer,
+          data.minimum_version,
+          data.latest_version,
+          current.versionCode,
+          latestVersionCode,
+        );
 
         // 1. Versi APK < minimum_version: wajib update (tidak bisa dilewati)
         if (decision === "force") {
@@ -91,7 +105,7 @@ export function AppUpdateModal() {
 
         // 2. Versi APK < latest_version (dan >= minimum_version): update opsional
         if (decision === "optional") {
-          const dismissKey = `am_update_dismissed_${data.latest_version}`;
+          const dismissKey = `am_update_dismissed_${data.latest_version}_${data.latest_version_code ?? ""}`;
           try {
             if (sessionStorage.getItem(dismissKey) !== "1") {
               setModalType("optional");
@@ -119,7 +133,10 @@ export function AppUpdateModal() {
   const dismissOptional = useCallback(() => {
     if (modalType === "optional" && updateInfo) {
       try {
-        sessionStorage.setItem(`am_update_dismissed_${updateInfo.latest_version}`, "1");
+        sessionStorage.setItem(
+          `am_update_dismissed_${updateInfo.latest_version}_${updateInfo.latest_version_code ?? ""}`,
+          "1",
+        );
       } catch {}
       setModalType(null);
     }

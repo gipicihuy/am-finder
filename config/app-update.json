@@ -1,11 +1,12 @@
 {
-  "latest_version": "2.6",
+  "latest_version": "2.5",
+  "latest_version_code": 27,
   "minimum_version": "2.0",
-  "update_url": "https://github.com/gipicihuy/am-finder/releases/download/v2.6/amfinder-v2.6.apk",
+  "update_url": "https://github.com/gipicihuy/am-finder/releases/download/v2.5/amfinder-v2.5.apk",
   "release_notes": {
-    "id": "Perbaikan audio saat membuka tautan Jelajah dari WhatsApp serta peningkatan stabilitas aplikasi.",
-    "en": "Fixes audio when opening Explore links from WhatsApp, plus app stability improvements.",
-    "zh": "修复从 WhatsApp 打开 Jelajah 链接时的音频问题，并提升应用稳定性。",
-    "my": "WhatsApp မှ Jelajah လင့်ခ်ဖွင့်ချိန် အသံပြဿနာကို ပြုပြင်ပြီး အက်ပ် တည်ငြိမ်မှုကို တိုးတက်စေပါသည်။"
+    "id": "Perbaikan audio dan splash saat membuka tautan Jelajah dari WhatsApp, menghilangkan garis loading saat pindah halaman, dan menonaktifkan seleksi teks di aplikasi.",
+    "en": "Fixes splash/audio when opening Explore links from WhatsApp, removes the thin loading bar during page changes, and disables text selection in the app.",
+    "zh": "修复从 WhatsApp 打开 Jelajah 链接时的启动画面和音频问题，移除页面切换时的细加载条，并禁用应用内的文本选择。",
+    "my": "WhatsApp မှ Jelajah လင့်ခ်ဖွင့်ချိန် splash/အသံ ပြဿနာကို ပြုပြင်၊ စာမျက်နှာပြောင်းချိန် loading မျဉ်းကို ဖယ်ရှားပြီး အက်ပ်အတွင်း စာသားရွေးချယ်မှုကို ပိတ်ထားသည်။"
   }
 }

@@ -78,6 +78,12 @@ public class MainActivity extends Activity {
     private static final int ACCENT = 0xFF05FAA8;
     private static final int BG = 0xFF0F0F10;
     private static final long MAX_SPLASH_MS = 10000;
+    /**
+     * Garis progress WebView sengaja dimatikan di APK. Perpindahan halaman/tab dan
+     * deep link Jelajah tidak boleh menampilkan garis tipis di atas; cold start tetap
+     * memakai splash MP4 sampai halaman dan video tujuan siap.
+     */
+    private static final boolean SHOW_WEB_PROGRESS = false;
 
     private String getAppVersion() {
         try {
@@ -565,6 +571,7 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onProgressChanged(WebView view, int newProgress) {
+                if (!SHOW_WEB_PROGRESS) return;
                 if (offlinePanel.getVisibility() == View.VISIBLE) return;
                 if (progressTrack.getVisibility() != View.VISIBLE) showProgress();
                 updateProgress(newProgress);
@@ -576,7 +583,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 currentUrl = url;
-                showProgress();
+                if (SHOW_WEB_PROGRESS) showProgress();
             }
 
             @Override
@@ -602,7 +609,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 if (!pageLoaded) pageLoaded = true;
-                completeProgress();
+                if (SHOW_WEB_PROGRESS) completeProgress();
             }
         });
 
@@ -1184,6 +1191,7 @@ public class MainActivity extends Activity {
     }
 
     private void showProgress() {
+        if (!SHOW_WEB_PROGRESS) return;
         clearCompleteTask();
         progressTrack.animate().cancel();
         progressTrack.setAlpha(1f);

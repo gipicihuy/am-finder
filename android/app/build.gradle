@@ -10,8 +10,10 @@ android {
         applicationId "com.givy.amfinder"
         minSdk 26
         targetSdk 35
-        versionCode 26
-        versionName "2.6"
+        // Tetap tampil sebagai 2.5, tetapi versionCode 27 > build publik 2.6 (26)
+        // supaya APK ini bisa dipasang di atas 2.5 lama maupun 2.6 tanpa uninstall.
+        versionCode 27
+        versionName "2.5"
     }
 
     // Signing release dilakukan di CI lewat ilharp/sign-android-release

@@ -38,6 +38,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           OVERWRITE: ${{ inputs.overwrite && 'true' || 'false' }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
           TAG="v${{ steps.ver.outputs.name }}"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -48,6 +49,9 @@ jobs:
                 exit 1
               fi
               echo "overwrite=true: rilis $TAG akan ditimpa."
+              echo "publish=true" >> "$GITHUB_OUTPUT"
+            elif printf '%s' "$COMMIT_MSG" | grep -qF '[overwrite-apk]'; then
+              echo "Commit memuat [overwrite-apk]: aset rilis $TAG akan ditimpa."
               echo "publish=true" >> "$GITHUB_OUTPUT"
             else
               echo "Rilis $TAG sudah ada; push ini hanya build, tidak menimpa rilis."
@@ -110,6 +114,7 @@ jobs:
           tag_name: v${{ steps.ver.outputs.name }}
           name: AM Finder v${{ steps.ver.outputs.name }}
           files: dist/*.apk
+          overwrite_files: true
           generate_release_notes: true
           make_latest: true
           fail_on_unmatched_files: true
