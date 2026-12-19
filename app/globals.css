@@ -4933,6 +4933,27 @@ html[data-theme="light"] .dt-card.is-winner {
 }
 
 /* Monitor — daftar kata kunci: rank, kata, bar proporsional, jumlah (tanpa tanda ×) */
+.mon-kw-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.mon-kw-tab {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mon-kw-tab.is-on {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
 .mon-kw-list {
   display: flex;
   flex-direction: column;

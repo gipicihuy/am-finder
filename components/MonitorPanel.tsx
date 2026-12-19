@@ -7,6 +7,8 @@ type Snapshot = {
   today: { visitors: number; searches: number; found: number; notFound: number };
   week: { label: string; count: number; isToday: boolean }[];
   keywords: { word: string; count: number }[];
+  keywordsWeek: { word: string; count: number }[];
+  keywordsToday: { word: string; count: number }[];
   recent: {
     ago: string;
     title: string;
@@ -32,6 +34,7 @@ function Stat({ value, label }: { value: number; label: string }) {
 export function MonitorPanel() {
   const [data, setData] = useState<Snapshot | null>(null);
   const [failed, setFailed] = useState(false);
+  const [kwTab, setKwTab] = useState<"minggu" | "semua">("minggu");
 
   useEffect(() => {
     let alive = true;
@@ -62,7 +65,8 @@ export function MonitorPanel() {
   }, []);
 
   const max = Math.max(1, ...(data?.week.map(d => d.count) || [1]));
-  const kwMax = Math.max(1, ...(data?.keywords.map(k => k.count) || [1]));
+  const kwList = (kwTab === "minggu" ? data?.keywordsWeek : data?.keywords) || [];
+  const kwMax = Math.max(1, ...kwList.map(k => k.count));
 
   return (
     <div className="mon-grid">
@@ -121,10 +125,26 @@ export function MonitorPanel() {
       <section className="mon-card mon-a-words">
         <div className="mon-card-head">
           <h2 className="mon-card-title">Paling sering dicari</h2>
+          <div className="mon-kw-tabs">
+            <button
+              type="button"
+              className={`mon-kw-tab${kwTab === "minggu" ? " is-on" : ""}`}
+              onClick={() => setKwTab("minggu")}
+            >
+              7 hari
+            </button>
+            <button
+              type="button"
+              className={`mon-kw-tab${kwTab === "semua" ? " is-on" : ""}`}
+              onClick={() => setKwTab("semua")}
+            >
+              Semua
+            </button>
+          </div>
         </div>
-        {(data?.keywords.length ?? 0) > 0 ? (
+        {kwList.length > 0 ? (
           <div className="mon-kw-list">
-            {data?.keywords.map((k, i) => (
+            {kwList.map((k, i) => (
               <div className="mon-kw" key={k.word}>
                 <span className="mon-kw-rank">{i + 1}</span>
                 <span className="mon-kw-word">{k.word}</span>
@@ -136,7 +156,9 @@ export function MonitorPanel() {
             ))}
           </div>
         ) : (
-          <div className="mon-empty">Belum ada pencarian.</div>
+          <div className="mon-empty">
+            {kwTab === "minggu" ? "Belum ada pencarian 7 hari terakhir." : "Belum ada pencarian."}
+          </div>
         )}
       </section>
 

@@ -25,6 +25,9 @@ type DayBucket = {
   searches: number;
   found: number;
   notFound: number;
+  // Kata kunci per hari, supaya daftar "paling sering dicari" bisa
+  // ditampilkan untuk jendela 7 hari, bukan cuma angka kumulatif selamanya.
+  keywords?: Record<string, number>;
 };
 
 export type RecentEvent = {
@@ -149,13 +152,26 @@ function prune(s: Store): void {
     words.sort((a, b) => b[1] - a[1]);
     s.state.keywords = Object.fromEntries(words.slice(0, KEYWORD_MAX));
   }
+  // Kata kunci per hari juga dibatasi; data lama yang belum punya field ini
+  // dibiarkan apa adanya (dibaca sebagai kosong).
+  for (const b of Object.values(s.state.days)) {
+    if (!b.keywords) continue;
+    const kw = Object.entries(b.keywords);
+    if (kw.length > KEYWORD_MAX) {
+      kw.sort((a, b) => b[1] - a[1]);
+      b.keywords = Object.fromEntries(kw.slice(0, KEYWORD_MAX));
+    }
+  }
 }
 
 function bucket(s: Store): DayBucket {
   const key = dayKey();
   const b = s.state.days[key];
-  if (b && Array.isArray(b.visitors)) return b;
-  s.state.days[key] = { visitors: [], searches: 0, found: 0, notFound: 0 };
+  if (b && Array.isArray(b.visitors)) {
+    if (!b.keywords) b.keywords = {};
+    return b;
+  }
+  s.state.days[key] = { visitors: [], searches: 0, found: 0, notFound: 0, keywords: {} };
   return s.state.days[key];
 }
 
@@ -211,10 +227,12 @@ export function recordCari(
     const s = store();
     const q = normalizeQuery(info.query);
     if (!q) return;
-    s.state.days[dayKey()].searches += 1;
+    const b = bucket(s);
+    b.searches += 1;
     const noise = looksLikeUrl(q);
     if (!noise) {
       s.state.keywords[q] = (s.state.keywords[q] || 0) + 1;
+      b.keywords![q] = (b.keywords![q] || 0) + 1;
       pushRecent(s, {
         t: Date.now(),
         kind: "cari",
@@ -311,6 +329,8 @@ export type MonitorSnapshot = {
   today: { visitors: number; searches: number; found: number; notFound: number };
   week: { label: string; count: number; isToday: boolean }[];
   keywords: { word: string; count: number }[];
+  keywordsWeek: { word: string; count: number }[];
+  keywordsToday: { word: string; count: number }[];
   recent: {
     ago: string;
     title: string;
@@ -354,6 +374,26 @@ export function snapshot(): MonitorSnapshot {
     .slice(0, 8)
     .map(([word, count]) => ({ word, count }));
 
+  // Jendela 7 hari: jumlahkan kata kunci dari bucket hari ini + 6 hari ke
+  // belakang. Hari-hari sebelum fitur ini ada belum punya rincian per hari,
+  // jadi otomatis ikut kosong (angka all-time tetap utuh di `keywords`).
+  const gabung = (hari: string[]): MonitorSnapshot["keywordsWeek"] => {
+    const total: Record<string, number> = {};
+    for (const k of hari) {
+      for (const [word, n] of Object.entries(s.state.days[k]?.keywords || {})) {
+        total[word] = (total[word] || 0) + n;
+      }
+    }
+    return Object.entries(total)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([word, count]) => ({ word, count }));
+  };
+  const hari7: string[] = [];
+  for (let i = 0; i < 7; i += 1) hari7.push(dayKey(new Date(now - i * 86_400_000)));
+  const keywordsWeek = gabung(hari7);
+  const keywordsToday = gabung([dayKey()]);
+
   const recent = s.state.recent.slice(0, 5).map(e => ({
     ago: agoLabel(e.t),
     title: e.kind === "cari" ? `Cari Preset: ${e.query || "-"}` : `URL Video: ${shortUrl(e.url || "")}`,
@@ -380,6 +420,8 @@ export function snapshot(): MonitorSnapshot {
     },
     week,
     keywords,
+    keywordsWeek,
+    keywordsToday,
     recent,
   };
 }
