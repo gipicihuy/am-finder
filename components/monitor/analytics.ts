@@ -17,14 +17,14 @@ export const duration = (ms: number | null) =>
 const count = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
 const str = (s: unknown) => typeof s === "string";
 function validPeak(p: ActivePeak) {
-  return count(p?.count) && p.count > 0 && count(p.at) && Number.isFinite(new Date(p.at).getTime());
+  return count(p?.count) && count(p.at) && Number.isFinite(new Date(p.at).getTime());
 }
 
 export function hourlyPeaks(days: MonitorDay[]) {
   const hours: (ActivePeak | null)[] = Array(24).fill(null);
   for (const day of days) {
     day.hourly?.forEach((peak, hour) => {
-      if (peak && peak.count > (hours[hour]?.count ?? 0)) hours[hour] = peak;
+      if (peak && peak.count > (hours[hour]?.count ?? -1)) hours[hour] = peak;
     });
   }
   return hours;

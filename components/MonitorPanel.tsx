@@ -47,9 +47,9 @@ export function MonitorPanel() {
             aria-label="Interval pembaruan"
             onChange={e => changeInterval(Number(e.target.value))}
           >
-            <option value={5000}>Otomatis · 5 dtk</option>
-            <option value={15000}>Otomatis · 15 dtk</option>
-            <option value={30000}>Otomatis · 30 dtk</option>
+            <option value={5000}>Setiap 5 dtk</option>
+            <option value={15000}>Setiap 15 dtk</option>
+            <option value={30000}>Setiap 30 dtk</option>
             <option value={0}>Manual</option>
           </select>
           <button
@@ -78,7 +78,7 @@ export function MonitorPanel() {
       {error && (
         <p role="alert" className="mn-alert">
           {data
-            ? "Data terakhir tetap ditampilkan dan mungkin sudah kedaluwarsa."
+            ? "Pembaruan gagal. Data terakhir masih ditampilkan."
             : "Data belum bisa dimuat."}
           <button disabled={busy} onClick={refresh}>
             Coba lagi
@@ -109,7 +109,7 @@ export function MonitorPanel() {
                 Aktivitas terbaru
               </button>
               <button aria-pressed={view === 2} onClick={() => setView(2)}>
-                Analisis sampel
+                Analisis aktivitas
               </button>
             </div>
             <Activity rows={data.recent} analysis={view === 2} />

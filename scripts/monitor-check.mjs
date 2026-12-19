@@ -137,6 +137,15 @@ try {
     }
     assert.deepEqual(snapshot().record, first.record);
     assert.equal(hourlyPeaks(snapshot().daily)[0], null);
+    const noUsers = { count: 0, at: now };
+    const hours = Array(24).fill(null);
+    hours[1] = noUsers;
+    const day = { ...snapshot().daily.at(-1), hourly: hours };
+    assert.equal(hourlyPeaks([day])[0], null);
+    assert.deepEqual(hourlyPeaks([day])[1], noUsers);
+    assert.doesNotThrow(() =>
+      parseSnapshot({ ...snapshot(), ok: true, daily: [...snapshot().daily.slice(0, -1), day] }),
+    );
     assert.equal(Object.keys(globalThis.__amMonitor.state.days).length, 14);
   } finally {
     Date.now = realNow;

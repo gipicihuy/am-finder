@@ -25,7 +25,7 @@ function Metrics({ data }: { data: Snapshot }) {
         <dd className="mn-value mn-green">{metric(active.total)}</dd>
         <dd className="mn-split">
           <span>
-            Browser <b>{metric(active.browser)}</b>
+            Web <b>{metric(active.browser)}</b>
           </span>
           <span>
             Aplikasi <b>{metric(active.app)}</b>
@@ -42,7 +42,7 @@ function Metrics({ data }: { data: Snapshot }) {
         )}
       </div>
       <div>
-        <dt>Pengunjung unik hari ini</dt>
+        <dt>Pengunjung hari ini</dt>
         <dd className="mn-value">{metric(today.visitors)}</dd>
         <dd>
           Kemarin <b>{metric(yesterday?.visitors)}</b>
@@ -58,16 +58,16 @@ function Metrics({ data }: { data: Snapshot }) {
             </>
           ) : (
             <>
-              <b>{rate(today.withCandidates, today.searches)}</b> ada kandidat
+              <b>{rate(today.withCandidates, today.searches)}</b> ada hasil
             </>
           )}
         </dd>
       </div>
       <div>
-        <dt>URL dengan preset hari ini</dt>
+        <dt>URL dengan preset</dt>
         <dd className="mn-value">{rate(today.found, checks)}</dd>
         <dd>
-          <b>{metric(today.found)}</b> ketemu · <b>{metric(today.notFound)}</b> kosong
+          <b>{metric(today.found)}</b> ada · <b>{metric(today.notFound)}</b> kosong
         </dd>
       </div>
     </dl>
@@ -144,7 +144,7 @@ function Trend({ data }: { data: Snapshot }) {
           <span key={k}>{names[k]}</span>
         ))}
         {data.daily && (
-          <button onClick={() => setUrls(v => !v)}>{urls ? "Lihat trafik" : "Lihat hasil URL"} →</button>
+          <button onClick={() => setUrls(v => !v)}>{urls ? "Kunjungan" : "Hasil URL"} →</button>
         )}
       </div>
       {!available ? (
@@ -250,7 +250,7 @@ function Trend({ data }: { data: Snapshot }) {
       <p className="mn-note">
         {data.daily ? (
           <>
-            {label(days[0])} – {label(days[days.length - 1])} WIB · Hari ini masih berjalan
+            {label(days[0])} – {label(days[days.length - 1])} WIB · Termasuk hari ini
             {urls && days.at(-1)?.presetLinks != null && (
               <> · {num(days.at(-1)?.presetLinks)} tautan preset hari ini</>
             )}
@@ -307,7 +307,7 @@ function Keywords({ data }: { data: Snapshot }) {
           : period === "keywordsToday"
             ? "Hari ini"
             : "7 hari terakhir"}{" "}
-        · Maks. 8 teratas berdasarkan frekuensi
+        · Frekuensi pencarian
       </p>
     </section>
   );

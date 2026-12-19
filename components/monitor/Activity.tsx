@@ -71,19 +71,19 @@ function Analysis({ rows }: { rows: EventRow[] }) {
         <>
           <dl className="mn-summary">
             <div>
-              <dt>{search ? "Ada kandidat" : "Ada preset"}</dt>
+              <dt>{search ? "Ada hasil" : "Ada preset"}</dt>
               <dd>{rate(hits, sample.length)}</dd>
             </div>
             <div>
-              <dt>{search ? "Kandidat video" : "Tautan preset"}</dt>
+              <dt>{search ? "Video ditemukan" : "Tautan preset"}</dt>
               <dd>{num(total)}</dd>
             </div>
             <div>
-              <dt>Rata-rata</dt>
+              <dt>Durasi rata-rata</dt>
               <dd>{duration(mean)}</dd>
             </div>
             <div>
-              <dt>Median</dt>
+              <dt>Durasi median</dt>
               <dd>{duration(median)}</dd>
             </div>
           </dl>
@@ -94,7 +94,7 @@ function Analysis({ rows }: { rows: EventRow[] }) {
           </div>
         </>
       ) : (
-        <p className="mn-empty">Tidak ada {search ? "pencarian" : "pemeriksaan URL"} dalam sampel.</p>
+        <p className="mn-empty">Tidak ada {search ? "pencarian" : "pemeriksaan URL"} di aktivitas terbaru.</p>
       )}
     </div>
   );
@@ -268,7 +268,7 @@ export const Activity = memo(function Activity({
                   {e.found ? "Ketemu" : "Kosong"}
                 </td>
                 <td>
-                  {num(e.presets)} {e.kind === "url" ? "preset" : "kandidat"}
+                  {num(e.presets)} {e.kind === "url" ? "preset" : "video"}
                 </td>
                 <td>{duration(e.durationMs)}</td>
                 <td>

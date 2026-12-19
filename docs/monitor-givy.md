@@ -6,7 +6,7 @@ Halaman `/monitor-givy` membaca `GET /api/givy-live` dari origin yang sama. Semu
 
 Screenshot Chromium berikut memakai **data uji lokal** yang disuntikkan melalui Playwright. Angka di gambar tidak mewakili trafik produksi.
 
-[Desktop gelap](monitor/desktop.png) · [Desktop terang](monitor/light.png) · [Ringkasan mobile](monitor/mobile.png) · [Aktivitas mobile](monitor/activity.png) · [Analisis mobile](monitor/analysis.png)
+[Desktop gelap](monitor/desktop.png) · [Desktop terang](monitor/light.png) · [360 px](monitor/mobile-360.png) · [390 px](monitor/mobile-390.png) · [412 px](monitor/mobile.png) · [Aktivitas mobile](monitor/activity.png) · [Analisis mobile](monitor/analysis.png)
 
 ![Ringkasan dan aktivitas dengan data uji](monitor/desktop.png)
 
@@ -14,7 +14,7 @@ Screenshot Chromium berikut memakai **data uji lokal** yang disuntikkan melalui 
 
 - `Finder.tsx` mencatat kunjungan lewat `/api/v1/event`. Rute `/api/search` dan `/api/find` juga memanggil `recordVisit`. Angka ini tidak mencakup seluruh page view situs. Identitas berbasis hash IP bisa menggabungkan pengguna satu jaringan atau menghitung ulang orang yang berganti IP. Jangan menjumlahkan pengunjung harian sebagai pengguna unik mingguan.
 - `active` menghitung identitas dalam lima menit terakhir. Setiap identitas mengikuti platform terakhir. Deteksi APK menggunakan cookie, User-Agent dan heuristik WebView. Tab terbuka tanpa aktivitas bisa keluar dari jendela ini.
-- **Puncak pengguna aktif** dihitung setiap kunjungan atau aktivitas tercatat, termasuk saat monitor ditutup. Setiap batang menampilkan jumlah aktif tertinggi dalam jendela berjalan lima menit pada jam WIB tersebut selama periode pilihan. Geser atau gunakan tombol panah untuk membaca tanggal dan waktu. Jika sama, waktu pertama yang dipakai. Jam tanpa pengamatan dibiarkan kosong. Rekor sejak pencatatan dimulai tetap tersimpan ketika data harian sudah lewat 14 hari. Tidak ada rekonstruksi puncak sebelum fitur ini aktif.
+- **Puncak pengguna aktif** dihitung setiap kunjungan atau aktivitas tercatat, termasuk saat monitor ditutup. Setiap batang menampilkan jumlah aktif tertinggi dalam jendela berjalan lima menit pada jam WIB tersebut selama periode pilihan. Grafik dibuka pada hari ini. Pilih 7 atau 14 hari untuk membandingkan jam tersibuk selama periode itu. Sentuh, geser atau gunakan tombol panah untuk melihat detail tanpa mengubah angka ringkasan. Tekan Escape untuk menutup detail. Jika sama, waktu pertama yang dipakai. Jam tanpa pengamatan dibiarkan kosong. Rekor sejak pencatatan dimulai tetap tersimpan ketika data harian sudah lewat 14 hari. Tidak ada rekonstruksi puncak sebelum fitur ini aktif.
 - `recordCari` mencatat pencarian judul saat proses menghasilkan daftar kandidat. Satu pencarian berhasil jika setidaknya ada satu kandidat. Kandidat video masih perlu dicek untuk memastikan ada preset. Teks menyerupai URL di kolom judul ikut total pencarian tetapi dikecualikan dari kata kunci dan sampel pencarian.
 - `recordUrl` menghitung hasil pemeriksaan URL. Rasio keberhasilan = `found / (found + notFound)`. Kesalahan teknis sebelum hasil tersedia tidak ikut pembagi. `presetLinks` menjumlahkan tautan yang dikembalikan, termasuk kemunculan berulang.
 - Hari ini masih berlangsung. Nilai kemarin mencakup satu hari kalender penuh. Grafik tidak mengisi hari kosong. Pada API lama, nol pengunjung dalam `week` tidak bisa dibedakan dari hari yang hilang sehingga ditampilkan sebagai celah.
