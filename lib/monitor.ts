@@ -20,7 +20,10 @@ const DAY_KEEP = 14;
 const ACTIVE_MS = 5 * 60_000;
 const FLUSH_MS = 5_000;
 
+export type ActivePeak = { count: number; at: number };
+
 type DayBucket = {
+  hourly?: (ActivePeak | null)[];
   visitors: string[];
   searches: number;
   found: number;
@@ -46,6 +49,7 @@ export type RecentEvent = {
 };
 
 type State = {
+  record?: ActivePeak;
   days: Record<string, DayBucket>;
   keywords: Record<string, number>;
   recent: RecentEvent[];
@@ -66,6 +70,7 @@ function load(): State {
   try {
     const raw = JSON.parse(readFileSync(FILE, "utf8")) as Partial<State>;
     return {
+      record: raw.record,
       days: raw.days && typeof raw.days === "object" ? raw.days : {},
       keywords: raw.keywords && typeof raw.keywords === "object" ? raw.keywords : {},
       recent: Array.isArray(raw.recent) ? raw.recent.slice(0, RECENT_MAX) : [],
@@ -144,11 +149,12 @@ function dayKey(d = new Date()): string {
   return DAY_FMT.format(d);
 }
 
-function prune(s: Store): void {
-  const now = Date.now();
+function prune(s: Store, now = Date.now()): number {
+  let active = 0;
   const live = s.state.live;
   for (const [k, v] of Object.entries(live)) {
     if (!v || typeof v.last !== "number" || now - v.last > ACTIVE_MS) delete live[k];
+    else active++;
   }
   const keys = Object.keys(s.state.days).sort();
   while (keys.length > DAY_KEEP) delete s.state.days[keys.shift() as string];
@@ -167,10 +173,10 @@ function prune(s: Store): void {
       b.keywords = Object.fromEntries(kw.slice(0, KEYWORD_MAX));
     }
   }
+  return active;
 }
 
-function bucket(s: Store): DayBucket {
-  const key = dayKey();
+function bucket(s: Store, key = dayKey()): DayBucket {
   const b = s.state.days[key];
   if (b && Array.isArray(b.visitors)) {
     if (!b.keywords) b.keywords = {};
@@ -188,10 +194,15 @@ function touch(headers: Headers): { id: string; app: boolean; device: string } {
   const now = Date.now();
 
   s.state.live[id] = { last: now, app };
-  const b = bucket(s);
+  const b = bucket(s, dayKey(new Date(now)));
   if (!b.visitors.includes(id)) b.visitors.push(id);
 
-  prune(s);
+  // Sample on every touch even when the dashboard is closed. Keep the first tie.
+  const count = prune(s, now);
+  const hour = (new Date(now).getUTCHours() + 7) % 24; // WIB has no DST
+  const hours = b.hourly ??= Array(24).fill(null);
+  if (count > (hours[hour]?.count ?? 0)) hours[hour] = { count, at: now };
+  if (count > (s.state.record?.count ?? 0)) s.state.record = { count, at: now };
   markDirty(s);
   return { id, app, device: deviceLabel(ua) };
 }
@@ -342,6 +353,7 @@ function agoLabel(t: number): string {
 }
 
 export type MonitorDay = {
+  hourly?: (ActivePeak | null)[];
   date: string;
   visitors: number | null;
   searches: number | null;
@@ -352,6 +364,7 @@ export type MonitorDay = {
 };
 
 export type MonitorSnapshot = {
+  record?: ActivePeak;
   daily: MonitorDay[];
   active: { total: number; browser: number; app: number };
   today: { visitors: number; searches: number; found: number; notFound: number };
@@ -391,6 +404,7 @@ export function snapshot(): MonitorSnapshot {
     const b = s.state.days[date];
     return {
       date,
+      hourly: b?.hourly,
       visitors: b?.visitors?.length ?? null,
       searches: b?.searches ?? null,
       found: b?.found ?? null,
@@ -462,6 +476,7 @@ export function snapshot(): MonitorSnapshot {
 
   return {
     daily,
+    record: s.state.record,
     active: { total: browser + app, browser, app },
     today: {
       visitors: today.visitors?.length || 0,

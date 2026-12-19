@@ -24,8 +24,8 @@ try {
   }
   process.chdir(dir);
   delete process.env.AMF_MONITOR_EXTENDED;
-  const { recordCari, recordUrl, snapshot } = require(path.join(dir, "monitor.js"));
-  const { parseSnapshot, summarize, csv, rate } = require(path.join(dir, "analytics.js"));
+  const { recordCari, recordUrl, recordVisit, snapshot } = require(path.join(dir, "monitor.js"));
+  const { parseSnapshot, summarize, csv, rate, hourlyPeaks } = require(path.join(dir, "analytics.js"));
   const empty = snapshot();
   assert.equal(empty.daily.length, 14);
   assert.equal(empty.daily.at(-1).visitors, null);
@@ -102,6 +102,45 @@ try {
   recordUrl(app, { url: "https://example.com", found: true, presets: 1, ms: 200 });
   assert.equal(snapshot().daily.at(-1).withCandidates, null);
   assert.equal(snapshot().daily.at(-1).presetLinks, null);
+  // A repeated visit counts once. The rolling window continues across midnight WIB.
+  clearTimeout(globalThis.__amMonitor.timer);
+  delete globalThis.__amMonitor;
+  writeFileSync("data/monitor.json", "{}");
+  const realNow = Date.now;
+  const t = Date.parse("2026-02-01T23:58:00+07:00");
+  let now = t;
+  try {
+    Date.now = () => now;
+    recordVisit(web);
+    now += 60000;
+    recordVisit(web);
+    now += 60000;
+    recordVisit(app);
+    now += 60000;
+    recordVisit(app);
+    const first = snapshot();
+    assert.deepEqual(first.daily.at(-2).hourly[23], { count: 1, at: t });
+    assert.equal(first.daily.at(-1).date, "2026-02-02");
+    assert.deepEqual(first.record, { count: 2, at: t + 120000 });
+    assert.equal(first.daily.at(-1).hourly[1], null);
+    assert.deepEqual(hourlyPeaks(first.daily)[0], first.record);
+    now += 3600000;
+    recordVisit(app);
+    assert.equal(snapshot().daily.at(-1).hourly[1].count, 1);
+    writeFileSync("data/monitor.json", JSON.stringify(globalThis.__amMonitor.state));
+    clearTimeout(globalThis.__amMonitor.timer);
+    delete globalThis.__amMonitor;
+    assert.deepEqual(snapshot().record, first.record);
+    for (let i = 0; i < 16; i++) {
+      now += 86400000;
+      recordVisit(web);
+    }
+    assert.deepEqual(snapshot().record, first.record);
+    assert.equal(hourlyPeaks(snapshot().daily)[0], null);
+    assert.equal(Object.keys(globalThis.__amMonitor.state.days).length, 14);
+  } finally {
+    Date.now = realNow;
+  }
   console.log("Monitor checks passed");
 } finally {
   clearTimeout(globalThis.__amMonitor?.timer);

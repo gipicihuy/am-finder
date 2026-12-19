@@ -114,29 +114,6 @@ export function MonitorPanel() {
             </div>
             <Activity rows={data.recent} analysis={view === 2} />
           </section>
-          <details className="mn-method">
-            <summary>Cara membaca data</summary>
-            <p>
-              Pengunjung unik diperkirakan dari alamat IP pada kunjungan dan permintaan pencarian yang
-              tercatat. Satu jaringan bisa mewakili beberapa orang. Platform aktif mengikuti aktivitas
-              terakhir dalam 5 menit.
-            </p>
-            <p>
-              Hari berganti pukul 00.00 WIB. Pencarian menghitung permintaan judul yang selesai sampai
-              tahap kandidat video. URL berhasil dihitung dari pemeriksaan URL yang menemukan preset
-              dibagi seluruh pemeriksaan dengan hasil. Kegagalan teknis tidak dihitung.
-            </p>
-            <p>
-              Tanda — berarti data belum tersedia atau pembaginya nol. Kata kunci berasal dari daftar
-              tersimpan yang dibatasi 200 entri per hari dan 200 sepanjang waktu. Tautan di kolom judul
-              tidak masuk peringkat.
-            </p>
-            <p>
-              Analisis sampel memakai aktivitas terbaru sebelum filter. Waktu relatif mengacu pada
-              sinkronisasi terakhir. Durasi hanya memakai aktivitas dengan waktu tercatat. CSV mengikuti
-              filter dan urutan di semua halaman.
-            </p>
-          </details>
         </div>
       )}
     </>

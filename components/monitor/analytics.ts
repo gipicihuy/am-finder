@@ -1,4 +1,4 @@
-import type { MonitorDay, MonitorSnapshot } from "@/lib/monitor";
+import type { ActivePeak, MonitorDay, MonitorSnapshot } from "@/lib/monitor";
 
 export type EventRow = MonitorSnapshot["recent"][number];
 export type Snapshot = Omit<MonitorSnapshot, "daily"> & { daily?: MonitorDay[] };
@@ -16,6 +16,20 @@ export const duration = (ms: number | null) =>
 
 const count = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
 const str = (s: unknown) => typeof s === "string";
+function validPeak(p: ActivePeak) {
+  return count(p?.count) && p.count > 0 && count(p.at) && Number.isFinite(new Date(p.at).getTime());
+}
+
+export function hourlyPeaks(days: MonitorDay[]) {
+  const hours: (ActivePeak | null)[] = Array(24).fill(null);
+  for (const day of days) {
+    day.hourly?.forEach((peak, hour) => {
+      if (peak && peak.count > (hours[hour]?.count ?? 0)) hours[hour] = peak;
+    });
+  }
+  return hours;
+}
+
 const dayFields = [
   "visitors",
   "searches",
@@ -31,6 +45,7 @@ export function parseSnapshot(body: unknown): Snapshot {
   const s = body as Snapshot & { ok: boolean };
   if (
     s?.ok !== true ||
+    (s.record !== undefined && !validPeak(s.record)) ||
     !s.active ||
     !s.today ||
     ![
@@ -56,6 +71,10 @@ export function parseSnapshot(body: unknown): Snapshot {
           d =>
             /^\d{4}-\d{2}-\d{2}$/.test(d?.date) &&
             Number.isFinite(Date.parse(d.date)) &&
+            (d.hourly === undefined ||
+              (Array.isArray(d.hourly) &&
+                d.hourly.length === 24 &&
+                d.hourly.every(p => p === null || validPeak(p)))) &&
             dayFields.every(k => d[k] === null || count(d[k])),
         )))
   ) {

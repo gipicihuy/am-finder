@@ -1,4 +1,5 @@
 import { memo, useState } from "react";
+import { Peak } from "./Peak";
 import type { MonitorDay } from "@/lib/monitor";
 import { num, rate, short, type Snapshot } from "./analytics";
 
@@ -41,7 +42,7 @@ function Metrics({ data }: { data: Snapshot }) {
         )}
       </div>
       <div>
-        <dt>Pengunjung hari ini</dt>
+        <dt>Pengunjung unik hari ini</dt>
         <dd className="mn-value">{metric(today.visitors)}</dd>
         <dd>
           Kemarin <b>{metric(yesterday?.visitors)}</b>
@@ -63,7 +64,7 @@ function Metrics({ data }: { data: Snapshot }) {
         </dd>
       </div>
       <div>
-        <dt>URL berhasil hari ini</dt>
+        <dt>URL dengan preset hari ini</dt>
         <dd className="mn-value">{rate(today.found, checks)}</dd>
         <dd>
           <b>{metric(today.found)}</b> ketemu · <b>{metric(today.notFound)}</b> kosong
@@ -316,6 +317,7 @@ export const Overview = memo(function Overview({ data }: { data: Snapshot }) {
   return (
     <>
       <Metrics data={data} />
+      <Peak days={data.daily} record={data.record} />
       <div className="mn-panels">
         <Trend data={data} />
         <Keywords data={data} />
