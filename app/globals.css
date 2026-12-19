@@ -730,28 +730,26 @@ html[data-theme="light"] body::before {
   justify-content: center;
   gap: 8px;
   min-height: 46px;
-  padding: 12px 24px;
+  padding: 12px 22px;
   border: 1px solid transparent;
   border-radius: var(--radius);
   background: var(--accent);
   color: var(--accent-ink);
   font: inherit;
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.015em;
   cursor: pointer;
-  box-shadow: inset 0 -3px 0 rgba(4, 20, 11, 0.32);
-  transition: transform 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+  /* Datar: tanpa "bibir" 3D di bawah tombol */
+  transition: transform 120ms ease, background-color 120ms ease;
 }
 
 .btn-primary:hover {
   background: #26ffab;
-  box-shadow: inset 0 -3px 0 rgba(4, 20, 11, 0.32), 0 3px 0 rgba(4, 20, 11, 0.45);
 }
 
 .btn-primary:active {
-  transform: translateY(2px);
-  box-shadow: inset 0 2px 0 rgba(4, 20, 11, 0.32);
+  transform: scale(0.98);
 }
 
 .btn-primary:disabled {
@@ -8270,9 +8268,8 @@ body[data-feed-open] .lgt-dock {
   color: var(--accent-ink);
   font: inherit;
   font-size: 16px;
-  font-weight: 800;
+  font-weight: 700;
   cursor: pointer;
-  box-shadow: inset 0 -3px 0 rgba(4, 20, 11, 0.32);
 }
 
 .feed-cta:disabled {
