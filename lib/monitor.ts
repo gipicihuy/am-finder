@@ -25,6 +25,9 @@ type DayBucket = {
   searches: number;
   found: number;
   notFound: number;
+  // Hanya lengkap bila tercatat sejak event pertama tiap jenis hari itu.
+  withCandidates?: number;
+  presetLinks?: number;
   // Kata kunci per hari, supaya daftar "paling sering dicari" bisa
   // ditampilkan untuk jendela 7 hari, bukan cuma angka kumulatif selamanya.
   keywords?: Record<string, number>;
@@ -135,8 +138,10 @@ function deviceLabel(ua: string): string {
   return "Lainnya";
 }
 
+const DAY_FMT = new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE });
+
 function dayKey(d = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE }).format(d);
+  return DAY_FMT.format(d);
 }
 
 function prune(s: Store): void {
@@ -205,6 +210,14 @@ function looksLikeUrl(q: string): boolean {
   return /^(https?:\/\/|www\.|[a-z0-9.-]+\.[a-z]{2,}[/?#])/i.test(q);
 }
 
+function increment(words: Record<string, number>, key: string, count = 1) {
+  const prev = Object.hasOwn(words, key) ? words[key] : 0;
+  Object.defineProperty(words, key, {
+    value: (Number.isSafeInteger(prev) ? prev : 0) + count,
+    enumerable: true, writable: true, configurable: true,
+  });
+}
+
 function pushRecent(s: Store, e: RecentEvent): void {
   s.state.recent.unshift(e);
   if (s.state.recent.length > RECENT_MAX) s.state.recent.length = RECENT_MAX;
@@ -228,11 +241,13 @@ export function recordCari(
     const q = normalizeQuery(info.query);
     if (!q) return;
     const b = bucket(s);
+    if (b.searches === 0) b.withCandidates = 0;
+    if (b.withCandidates !== undefined && info.foundCount > 0) b.withCandidates += 1;
     b.searches += 1;
     const noise = looksLikeUrl(q);
     if (!noise) {
-      s.state.keywords[q] = (s.state.keywords[q] || 0) + 1;
-      b.keywords![q] = (b.keywords![q] || 0) + 1;
+      increment(s.state.keywords, q);
+      increment(b.keywords!, q);
       pushRecent(s, {
         t: Date.now(),
         kind: "cari",
@@ -259,6 +274,8 @@ export function recordUrl(
     const { app, device } = touch(headers);
     const s = store();
     const b = bucket(s);
+    if (b.found + b.notFound === 0) b.presetLinks = 0;
+    if (b.presetLinks !== undefined) b.presetLinks += info.presets;
     if (info.found) b.found += 1;
     else b.notFound += 1;
     pushRecent(s, {
@@ -324,7 +341,18 @@ function agoLabel(t: number): string {
   return `${Math.round(hour / 24)} hari lalu`;
 }
 
+export type MonitorDay = {
+  date: string;
+  visitors: number | null;
+  searches: number | null;
+  found: number | null;
+  notFound: number | null;
+  withCandidates: number | null;
+  presetLinks: number | null;
+};
+
 export type MonitorSnapshot = {
+  daily: MonitorDay[];
   active: { total: number; browser: number; app: number };
   today: { visitors: number; searches: number; found: number; notFound: number };
   week: { label: string; count: number; isToday: boolean }[];
@@ -332,6 +360,8 @@ export type MonitorSnapshot = {
   keywordsWeek: { word: string; count: number }[];
   keywordsToday: { word: string; count: number }[];
   recent: {
+    kind: RecentEvent["kind"];
+    durationMs: number | null;
     ago: string;
     title: string;
     found: boolean;
@@ -355,7 +385,23 @@ export function snapshot(): MonitorSnapshot {
     else browser += 1;
   }
 
-  const today = s.state.days[dayKey()] || { visitors: [], searches: 0, found: 0, notFound: 0 };
+  // Jangan isi hari yang hilang dengan nol, atau menebak hasil sebelum migrasi.
+  const daily = Array.from({ length: DAY_KEEP }, (_, i) => {
+    const date = dayKey(new Date(now - (DAY_KEEP - 1 - i) * 86_400_000));
+    const b = s.state.days[date];
+    return {
+      date,
+      visitors: b?.visitors?.length ?? null,
+      searches: b?.searches ?? null,
+      found: b?.found ?? null,
+      notFound: b?.notFound ?? null,
+      withCandidates: b?.withCandidates ?? null,
+      presetLinks: b?.presetLinks ?? null,
+    };
+  });
+
+  const todayKey = daily[DAY_KEEP - 1].date;
+  const today = s.state.days[todayKey] || { visitors: [], searches: 0, found: 0, notFound: 0 };
 
   const week: MonitorSnapshot["week"] = [];
   for (let i = 6; i >= 0; i -= 1) {
@@ -370,6 +416,7 @@ export function snapshot(): MonitorSnapshot {
   }
 
   const keywords = Object.entries(s.state.keywords)
+    .filter(([, count]) => Number.isSafeInteger(count))
     .sort((a, b) => b[1] - a[1])
     .slice(0, 8)
     .map(([word, count]) => ({ word, count }));
@@ -378,10 +425,10 @@ export function snapshot(): MonitorSnapshot {
   // belakang. Hari-hari sebelum fitur ini ada belum punya rincian per hari,
   // jadi otomatis ikut kosong (angka all-time tetap utuh di `keywords`).
   const gabung = (hari: string[]): MonitorSnapshot["keywordsWeek"] => {
-    const total: Record<string, number> = {};
+    const total: Record<string, number> = Object.create(null);
     for (const k of hari) {
       for (const [word, n] of Object.entries(s.state.days[k]?.keywords || {})) {
-        total[word] = (total[word] || 0) + n;
+        if (Number.isSafeInteger(n)) total[word] = (total[word] ?? 0) + n;
       }
     }
     return Object.entries(total)
@@ -389,12 +436,15 @@ export function snapshot(): MonitorSnapshot {
       .slice(0, 8)
       .map(([word, count]) => ({ word, count }));
   };
-  const hari7: string[] = [];
-  for (let i = 0; i < 7; i += 1) hari7.push(dayKey(new Date(now - i * 86_400_000)));
+  const hari7 = daily.slice(-7).map(d => d.date);
   const keywordsWeek = gabung(hari7);
-  const keywordsToday = gabung([dayKey()]);
+  const keywordsToday = gabung([todayKey]);
 
-  const recent = s.state.recent.slice(0, 5).map(e => ({
+  // Aktifkan hanya sesudah halaman DAN API dilindungi di reverse proxy.
+  const limit = process.env.AMF_MONITOR_EXTENDED === "1" ? RECENT_MAX : 5;
+  const recent = s.state.recent.slice(0, limit).map(e => ({
+    kind: e.kind,
+    durationMs: typeof e.ms === "number" && Number.isFinite(e.ms) && e.ms >= 0 ? e.ms : null,
     ago: agoLabel(e.t),
     title: e.kind === "cari" ? `Cari Preset: ${e.query || "-"}` : `URL Video: ${shortUrl(e.url || "")}`,
     found: e.found,
@@ -411,6 +461,7 @@ export function snapshot(): MonitorSnapshot {
   }));
 
   return {
+    daily,
     active: { total: browser + app, browser, app },
     today: {
       visitors: today.visitors?.length || 0,

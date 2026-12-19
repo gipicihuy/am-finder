@@ -3,11 +3,10 @@ import { snapshot } from "../../../lib/monitor";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Tanpa sandi: halaman /monitor-givy memang sengaja disembunyikan lewat
-// namanya saja, jadi endpoint ini juga ikut pakai nama yang tidak ketebak.
+// Akses halaman dan API perlu dibatasi bersama di proxy (docs/monitor-givy.md).
 export async function GET() {
   return Response.json(
     { ok: true, ...snapshot() },
-    { headers: { "Cache-Control": "no-store" } },
+    { headers: { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" } },
   );
 }
